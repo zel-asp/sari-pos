@@ -218,9 +218,10 @@ function CustomerProfileScreen({ customerId }: { customerId: number }) {
       <Stack.Screen
         options={{
           title: customer ? customer.name : 'Customer Profile',
-          headerStyle: { backgroundColor: '#ffffff' },
-          headerTintColor: '#059669',
-          headerTitleStyle: { fontWeight: '900' },
+          headerStyle: { backgroundColor: '#FFFFFF' },
+          headerTintColor: '#111827',
+          headerTitleStyle: { fontWeight: '600', fontSize: 16, color: '#111827' },
+          headerShadowVisible: false,
           headerRight: () => (
             <Pressable
               onPress={() =>
@@ -229,10 +230,10 @@ function CustomerProfileScreen({ customerId }: { customerId: number }) {
                   params: { customerId: customer?.id.toString() },
                 })
               }
-              style={({ pressed }) => [styles.headerAddBtn, pressed && { opacity: 0.7 }]}
+              style={({ pressed }) => [styles.headerAddBtn, pressed && { opacity: 0.8 }]}
             >
-              <FontAwesome5 name="plus" size={12} color="#ffffff" style={{ marginRight: 4 }} />
-              <Text style={styles.headerAddText}>Add Utang</Text>
+              <FontAwesome5 name="plus" size={10} color="#FFFFFF" style={{ marginRight: 5 }} />
+              <Text style={styles.headerAddText}>Utang</Text>
             </Pressable>
           ),
         }}
@@ -288,7 +289,7 @@ function CustomerProfileScreen({ customerId }: { customerId: number }) {
                         hasBalance ? styles.balanceBannerLabelRed : styles.balanceBannerLabelGreen,
                       ]}
                     >
-                      {hasBalance ? 'Remaining Outstanding Balance' : 'Account Status'}
+                      {hasBalance ? 'Outstanding Balance' : 'Status'}
                     </Text>
                     <Text
                       style={[
@@ -296,19 +297,9 @@ function CustomerProfileScreen({ customerId }: { customerId: number }) {
                         hasBalance ? styles.balanceBannerAmountRed : styles.balanceBannerAmountGreen,
                       ]}
                     >
-                      {hasBalance ? formatPHP(customer.outstanding_balance) : 'Fully Paid (₱0.00)'}
+                      {hasBalance ? formatPHP(customer.outstanding_balance) : 'Fully Paid'}
                     </Text>
                   </View>
-
-                  {hasBalance && (
-                    <Pressable
-                      onPress={openPaymentModal}
-                      style={({ pressed }) => [styles.payNowBtn, pressed && { opacity: 0.8 }]}
-                    >
-                      <FontAwesome5 name="money-bill-wave" size={14} color="#ffffff" style={{ marginRight: 6 }} />
-                      <Text style={styles.payNowBtnText}>Pay Now</Text>
-                    </Pressable>
-                  )}
                 </View>
 
                 {/* Stat Breakdown Row */}
@@ -666,28 +657,31 @@ function CustomerProfileScreen({ customerId }: { customerId: number }) {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#f8fafc',
+    backgroundColor: '#F8F9FA',
   },
   headerAddBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#059669',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
     borderRadius: 8,
-    marginRight: 12,
+    marginRight: 4,
   },
   headerAddText: {
-    color: '#ffffff',
+    color: '#FFFFFF',
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   container: {
     flex: 1,
   },
   content: {
     padding: 16,
-    paddingBottom: 60,
+    paddingBottom: 48,
+    maxWidth: 720,
+    width: '100%',
+    alignSelf: 'center',
   },
   errorContainer: {
     flex: 1,
@@ -708,17 +702,12 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   profileCard: {
-    backgroundColor: '#ffffff',
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 16,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    padding: 18,
+    marginBottom: 14,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 2,
+    borderColor: '#E5E7EB',
   },
   profileTopRow: {
     flexDirection: 'row',
@@ -726,18 +715,18 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   avatarCircle: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: '#ecfdf5',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#F3F4F6',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
   },
   profileName: {
-    fontSize: 20,
-    fontWeight: '900',
-    color: '#0f172a',
+    fontSize: 19,
+    fontWeight: '700',
+    color: '#111827',
     letterSpacing: -0.3,
   },
   profileMetaRow: {
@@ -764,37 +753,32 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   balanceBannerRed: {
-    backgroundColor: '#fff1f2',
-    borderWidth: 1,
-    borderColor: '#fecdd3',
+    backgroundColor: '#FEF2F2',
   },
   balanceBannerGreen: {
-    backgroundColor: '#ecfdf5',
-    borderWidth: 1,
-    borderColor: '#a7f3d0',
+    backgroundColor: '#ECFDF5',
   },
   balanceBannerLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    fontSize: 12,
+    fontWeight: '500',
     marginBottom: 2,
   },
   balanceBannerLabelRed: {
-    color: '#be123c',
+    color: '#DC2626',
   },
   balanceBannerLabelGreen: {
-    color: '#059669',
+    color: '#047857',
   },
   balanceBannerAmount: {
-    fontSize: 22,
-    fontWeight: '900',
+    fontSize: 24,
+    fontWeight: '700',
+    letterSpacing: -0.4,
   },
   balanceBannerAmountRed: {
-    color: '#be123c',
+    color: '#DC2626',
   },
   balanceBannerAmountGreen: {
-    color: '#059669',
+    color: '#047857',
   },
   payNowBtn: {
     flexDirection: 'row',
@@ -843,12 +827,10 @@ const styles = StyleSheet.create({
   },
   historyTabsRow: {
     flexDirection: 'row',
-    backgroundColor: '#ffffff',
-    borderRadius: 12,
-    padding: 4,
+    backgroundColor: '#F3F4F6',
+    borderRadius: 10,
+    padding: 3,
     marginBottom: 12,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
   },
   historyTab: {
     flex: 1,
@@ -859,23 +841,24 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   historyTabActive: {
-    backgroundColor: '#ecfdf5',
+    backgroundColor: '#FFFFFF',
   },
   historyTabText: {
     fontSize: 12,
-    fontWeight: '700',
-    color: '#64748b',
+    fontWeight: '500',
+    color: '#6B7280',
   },
   historyTabTextActive: {
-    color: '#059669',
+    color: '#111827',
+    fontWeight: '600',
   },
   historyCard: {
-    backgroundColor: '#ffffff',
+    backgroundColor: '#FFFFFF',
     borderRadius: 12,
     padding: 14,
-    marginBottom: 10,
+    marginBottom: 8,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: '#E5E7EB',
   },
   historyCardHeader: {
     flexDirection: 'row',

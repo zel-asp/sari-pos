@@ -1,4 +1,6 @@
 import { supabase } from '@/lib/supabase';
+import { NetworkMonitor } from '@/lib/offline/network-monitor';
+import { OfflineStore, isNetworkError } from '@/lib/offline/offline-store';
 import { type Product } from '@/types/database';
 
 export type AnalyticsPeriod = 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'yearly';
@@ -222,14 +224,52 @@ export const AnalyticsRepository = {
    * product velocity (fast and slow movers) for the selected period.
    */
   async getOverviewData(filter: AnalyticsFilter): Promise<AnalyticsSummary> {
+    const cacheKey = `${filter.period}_${filter.year || 'cur'}_${filter.quarter || 'cur'}`;
     const { buckets, rangeStart, rangeEnd, rangeLabel } = generateBuckets(filter);
     const startIso = rangeStart.toISOString();
     const endIso = rangeEnd.toISOString();
 
+    const readFallback = async (): Promise<AnalyticsSummary> => {
+      const cached = await OfflineStore.getCachedAnalytics<AnalyticsSummary>(cacheKey);
+      if (cached) return cached;
+      return {
+        filter,
+        dateRange: { start: startIso, end: endIso, label: rangeLabel },
+        chartData: buckets.map((b) => ({
+          label: b.label,
+          fullDate: b.fullDate,
+          capitalCentavos: 0,
+          lossesCentavos: 0,
+          inflowsCentavos: 0,
+        })),
+        totals: {
+          totalCapitalAdded: 0,
+          totalLosses: 0,
+          totalInflows: 0,
+          totalSales: 0,
+          totalUtangCollected: 0,
+          netGain: 0,
+          isProfitable: true,
+        },
+        fastMovingProducts: [],
+        slowMovingProducts: [],
+      };
+    };
+
+    if (!NetworkMonitor.isOnline()) {
+      return readFallback();
+    }
+
+    try {
+
     // 1. Fetch products map for cost lookup
-    const { data: productsData } = await supabase
+    const { data: productsData, error: productsErr } = await supabase
       .from('products')
       .select('*');
+
+    if (productsErr) {
+      throw productsErr;
+    }
 
     const products = (productsData || []) as Product[];
     const productMap = new Map<number, Product>();
@@ -465,7 +505,7 @@ export const AnalyticsRepository = {
         return a.quantitySold - b.quantitySold;
       });
 
-    return {
+    const result: AnalyticsSummary = {
       filter,
       dateRange: {
         start: startIso,
@@ -485,5 +525,16 @@ export const AnalyticsRepository = {
       fastMovingProducts,
       slowMovingProducts,
     };
+
+    NetworkMonitor.reportNetworkSuccess();
+    await OfflineStore.setCachedAnalytics(cacheKey, result);
+    return result;
+    } catch (err) {
+      if (isNetworkError(err)) {
+        NetworkMonitor.reportNetworkFailure();
+        return readFallback();
+      }
+      throw err;
+    }
   },
 };

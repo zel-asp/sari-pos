@@ -202,3 +202,41 @@ export interface DashboardSummary {
   inventoryLosses: number;         // Centavos: stock losses at cost price in period
   estimatedNetProfit: number;      // Centavos: grossProfit - expenses - losses
 }
+
+// Cashier & Wallet Management
+export type WalletType = 'store' | 'personal' | 'other';
+export type WalletTransactionType = 'add' | 'deduct' | 'edit' | 'sale' | 'initial';
+
+export interface Wallet {
+  id: number;
+  name: string;
+  wallet_type: WalletType;
+  balance: number; // Integer in centavos
+  card_color: string; // Hex background color
+  image_url: string | null; // Public URL from 'wallets' storage bucket
+  is_default: number; // 1 = auto-credit POS sales
+  is_active: number; // 1 = active, 0 = archived
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WalletTransaction {
+  id: number;
+  wallet_id: number;
+  transaction_type: WalletTransactionType;
+  amount: number; // Signed integer in centavos (+ add/sale, - deduct)
+  previous_balance: number; // Centavos
+  new_balance: number; // Centavos
+  reason: string;
+  reference_type: 'sale' | 'manual' | 'wallet_edit' | null;
+  reference_id: string | null;
+  created_at: string;
+}
+
+export interface WalletTransactionWithWallet extends WalletTransaction {
+  wallet?: {
+    id: number;
+    name: string;
+    wallet_type: WalletType;
+  } | null;
+}

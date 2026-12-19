@@ -8,6 +8,7 @@ import {
   Platform,
 } from 'react-native';
 import { FontAwesome5, FontAwesome } from '@expo/vector-icons';
+import { DS } from '@/constants/design-system';
 
 export type ToastType = 'success' | 'error' | 'warning' | 'info';
 
@@ -44,7 +45,7 @@ interface ToastState extends ToastOptions {
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toast, setToast] = useState<ToastState | null>(null);
   const [opacity] = useState(() => new Animated.Value(0));
-  const [translateY] = useState(() => new Animated.Value(-30));
+  const [translateY] = useState(() => new Animated.Value(-24));
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const hide = useCallback(() => {
@@ -56,12 +57,12 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     Animated.parallel([
       Animated.timing(opacity, {
         toValue: 0,
-        duration: 220,
+        duration: 180,
         useNativeDriver: Platform.OS !== 'web',
       }),
       Animated.timing(translateY, {
-        toValue: -20,
-        duration: 220,
+        toValue: -16,
+        duration: 180,
         useNativeDriver: Platform.OS !== 'web',
       }),
     ]).start(() => {
@@ -81,25 +82,24 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         id: Date.now(),
       });
 
-      // Animate in
       opacity.setValue(0);
-      translateY.setValue(-30);
+      translateY.setValue(-24);
 
       Animated.parallel([
         Animated.timing(opacity, {
           toValue: 1,
-          duration: 250,
+          duration: 200,
           useNativeDriver: Platform.OS !== 'web',
         }),
         Animated.spring(translateY, {
           toValue: 0,
-          friction: 7,
-          tension: 60,
+          friction: 8,
+          tension: 70,
           useNativeDriver: Platform.OS !== 'web',
         }),
       ]).start();
 
-      const duration = options.duration ?? (options.type === 'error' ? 4500 : 3200);
+      const duration = options.duration ?? (options.type === 'error' ? 4200 : 2800);
       hideTimerRef.current = setTimeout(() => {
         hide();
       }, duration);
@@ -126,28 +126,14 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const getToastIcon = (type: ToastType) => {
     switch (type) {
       case 'success':
-        return <FontAwesome5 name="check-circle" size={18} color="#ffffff" />;
+        return <FontAwesome5 name="check-circle" size={16} color="#10B981" />;
       case 'error':
-        return <FontAwesome5 name="exclamation-circle" size={18} color="#ffffff" />;
+        return <FontAwesome5 name="exclamation-circle" size={16} color="#F87171" />;
       case 'warning':
-        return <FontAwesome5 name="exclamation-triangle" size={16} color="#ffffff" />;
+        return <FontAwesome5 name="exclamation-triangle" size={14} color="#FBBF24" />;
       case 'info':
       default:
-        return <FontAwesome5 name="info-circle" size={18} color="#ffffff" />;
-    }
-  };
-
-  const getToastStyle = (type: ToastType) => {
-    switch (type) {
-      case 'success':
-        return styles.toastSuccess;
-      case 'error':
-        return styles.toastError;
-      case 'warning':
-        return styles.toastWarning;
-      case 'info':
-      default:
-        return styles.toastInfo;
+        return <FontAwesome5 name="info-circle" size={16} color="#60A5FA" />;
     }
   };
 
@@ -158,7 +144,6 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         <Animated.View
           style={[
             styles.toastContainer,
-            getToastStyle(toast.type || 'info'),
             {
               opacity,
               transform: [{ translateY }],
@@ -170,11 +155,13 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             <View style={styles.textBox}>
               <Text style={styles.toastTitle}>{toast.title}</Text>
               {toast.message ? (
-                <Text style={styles.toastMessage}>{toast.message}</Text>
+                <Text style={styles.toastMessage} numberOfLines={2}>
+                  {toast.message}
+                </Text>
               ) : null}
             </View>
             <Pressable onPress={hide} hitSlop={10} style={styles.closeBtn}>
-              <FontAwesome name="times" size={14} color="#ffffff" style={{ opacity: 0.8 }} />
+              <FontAwesome name="times" size={13} color="#9CA3AF" />
             </Pressable>
           </Pressable>
         </Animated.View>
@@ -186,19 +173,18 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 const styles = StyleSheet.create({
   toastContainer: {
     position: 'absolute',
-    top: Platform.OS === 'web' ? 20 : 54,
+    top: Platform.OS === 'web' ? 18 : 52,
     left: 16,
     right: 16,
     zIndex: 99999,
-    borderRadius: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    elevation: 8,
-    maxWidth: 480,
+    borderRadius: 12,
+    backgroundColor: DS.colors.dark,
+    borderWidth: 1,
+    borderColor: '#1F2937',
+    maxWidth: 440,
     alignSelf: 'center',
     width: '92%',
+    ...DS.floatingShadow,
   },
   toastInner: {
     flexDirection: 'row',
@@ -206,28 +192,8 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 14,
   },
-  toastSuccess: {
-    backgroundColor: '#047857', // deep emerald
-    borderLeftWidth: 5,
-    borderLeftColor: '#34d399',
-  },
-  toastError: {
-    backgroundColor: '#be123c', // deep rose
-    borderLeftWidth: 5,
-    borderLeftColor: '#f43f5e',
-  },
-  toastWarning: {
-    backgroundColor: '#b45309', // amber
-    borderLeftWidth: 5,
-    borderLeftColor: '#fbbf24',
-  },
-  toastInfo: {
-    backgroundColor: '#1d4ed8', // blue
-    borderLeftWidth: 5,
-    borderLeftColor: '#60a5fa',
-  },
   iconBox: {
-    marginRight: 12,
+    marginRight: 10,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -235,21 +201,20 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   toastTitle: {
-    color: '#ffffff',
-    fontSize: 14,
-    fontWeight: '800',
-    letterSpacing: -0.2,
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '600',
+    letterSpacing: -0.1,
   },
   toastMessage: {
-    color: '#f8fafc',
+    color: '#D1D5DB',
     fontSize: 12,
-    fontWeight: '500',
+    fontWeight: '400',
     marginTop: 2,
     lineHeight: 16,
-    opacity: 0.95,
   },
   closeBtn: {
-    marginLeft: 10,
-    padding: 6,
+    marginLeft: 8,
+    padding: 4,
   },
 });

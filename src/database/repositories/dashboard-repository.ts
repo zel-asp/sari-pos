@@ -1,5 +1,79 @@
 import { supabase } from '@/lib/supabase';
+import { NetworkMonitor } from '@/lib/offline/network-monitor';
+import { OfflineStore, isNetworkError } from '@/lib/offline/offline-store';
 import { type DashboardPeriod, type DashboardSummary } from '@/types/database';
+
+async function buildOfflineDashboardSummary(period: DashboardPeriod): Promise<DashboardSummary> {
+  const [cached, products, customers] = await Promise.all([
+    OfflineStore.getCachedDashboard(period),
+    OfflineStore.getCachedProducts(),
+    OfflineStore.getCachedCustomers(),
+  ]);
+
+  const activeProducts = products.filter((p) => Number(p.is_active) !== 0);
+  let inStockCount = 0;
+  let lowStockCount = 0;
+  let outOfStockCount = 0;
+  let totalInventoryCostValue = 0;
+
+  for (const p of activeProducts) {
+    if (p.stock_quantity > 0) {
+      inStockCount++;
+      if (p.stock_quantity <= p.minimum_stock) lowStockCount++;
+    } else {
+      outOfStockCount++;
+    }
+    totalInventoryCostValue += Math.round((p.stock_quantity || 0) * (p.cost_price || 0));
+  }
+
+  let totalOutstandingUtang = 0;
+  let unpaidCustomersCount = 0;
+  for (const c of customers.filter((cu) => Number(cu.is_active) !== 0)) {
+    const bal = c.outstanding_balance || 0;
+    totalOutstandingUtang += bal;
+    if (bal > 0) unpaidCustomersCount++;
+  }
+
+  if (cached) {
+    return {
+      ...cached,
+      totalProducts: activeProducts.length || cached.totalProducts,
+      inStockCount: activeProducts.length ? inStockCount : cached.inStockCount,
+      lowStockCount: activeProducts.length ? lowStockCount : cached.lowStockCount,
+      outOfStockCount: activeProducts.length ? outOfStockCount : cached.outOfStockCount,
+      totalInventoryCostValue: activeProducts.length
+        ? totalInventoryCostValue
+        : cached.totalInventoryCostValue,
+      totalOutstandingUtang: customers.length
+        ? totalOutstandingUtang
+        : cached.totalOutstandingUtang,
+      unpaidCustomersCount: customers.length
+        ? unpaidCustomersCount
+        : cached.unpaidCustomersCount,
+    };
+  }
+
+  return {
+    period,
+    totalProducts: activeProducts.length,
+    inStockCount,
+    lowStockCount,
+    outOfStockCount,
+    totalInventoryCostValue,
+    cashSalesAmount: 0,
+    creditSalesAmount: 0,
+    repaymentsAmount: 0,
+    totalCashReceived: 0,
+    totalOutstandingUtang,
+    unpaidCustomersCount,
+    salesRevenue: 0,
+    costOfGoodsSold: 0,
+    estimatedGrossProfit: 0,
+    operatingExpenses: 0,
+    inventoryLosses: 0,
+    estimatedNetProfit: 0,
+  };
+}
 
 export const DashboardRepository = {
   /**
@@ -13,6 +87,12 @@ export const DashboardRepository = {
         : arg2
         ? arg2
         : 'today';
+
+    if (!NetworkMonitor.isOnline()) {
+      return buildOfflineDashboardSummary(period);
+    }
+
+    try {
 
     const now = new Date();
     let start: Date;
@@ -35,10 +115,14 @@ export const DashboardRepository = {
     const endDateStr = end.toISOString();
 
     // 1. Inventory Metrics from Products
-    const { data: products } = await supabase
+    const { data: products, error: productsErr } = await supabase
       .from('products')
       .select('stock_quantity, minimum_stock, cost_price')
       .eq('is_active', 1);
+
+    if (productsErr) {
+      throw productsErr;
+    }
 
     const prods = products || [];
     let inStockCount = 0;
@@ -158,7 +242,7 @@ export const DashboardRepository = {
     const estimatedGrossProfit = salesRevenue - totalCogs;
     const estimatedNetProfit = estimatedGrossProfit - operatingExpenses - inventoryLosses;
 
-    return {
+    const summaryResult: DashboardSummary = {
       period,
       totalProducts: prods.length,
       inStockCount,
@@ -180,5 +264,16 @@ export const DashboardRepository = {
       inventoryLosses,
       estimatedNetProfit,
     };
+
+    NetworkMonitor.reportNetworkSuccess();
+    await OfflineStore.setCachedDashboard(period, summaryResult);
+    return summaryResult;
+    } catch (err) {
+      if (isNetworkError(err)) {
+        NetworkMonitor.reportNetworkFailure();
+        return buildOfflineDashboardSummary(period);
+      }
+      throw err;
+    }
   },
 };

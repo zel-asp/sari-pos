@@ -57,6 +57,6 @@ export function Skeleton({
 
 const styles = StyleSheet.create({
   skeleton: {
-    backgroundColor: '#cbd5e1', // slate-300
+    backgroundColor: '#E5E7EB',
   },
 });

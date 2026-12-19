@@ -222,6 +222,10 @@ export default function ProductDetailScreen() {
   const [adjustType, setAdjustType] = useState<MovementType>('restock');
   const [isAdjusting, setIsAdjusting] = useState(false);
 
+  // Archive Confirmation Modal
+  const [showArchiveModal, setShowArchiveModal] = useState(false);
+  const [isArchiving, setIsArchiving] = useState(false);
+
   if (loading) {
     return (
       <View style={styles.centered}>
@@ -290,13 +294,17 @@ export default function ProductDetailScreen() {
 
   const handleArchiveConfirm = async () => {
     try {
+      setIsArchiving(true);
       await archive();
+      setShowArchiveModal(false);
       toast.info('Product Archived', `"${product.name}" has been archived.`);
       setTimeout(() => {
         router.back();
       }, 500);
     } catch (err) {
       toast.error('Archive Failed', err instanceof Error ? err.message : 'Failed to archive product.');
+    } finally {
+      setIsArchiving(false);
     }
   };
 
@@ -377,7 +385,7 @@ export default function ProductDetailScreen() {
             }}
             style={styles.adjustActionBtn}
           >
-            <FontAwesome5 name="sliders-h" size={12} color="#92400e" style={{ marginRight: 6 }} />
+            <FontAwesome5 name="sliders-h" size={12} color="#111827" style={{ marginRight: 6 }} />
             <Text style={styles.adjustActionText}>Adjust Stock</Text>
           </Pressable>
         </View>
@@ -529,10 +537,10 @@ export default function ProductDetailScreen() {
 
         {/* Archive Button */}
         <Pressable
-          onPress={handleArchiveConfirm}
+          onPress={() => setShowArchiveModal(true)}
           style={styles.archiveButton}
         >
-          <FontAwesome5 name="archive" size={13} color="#be123c" style={{ marginRight: 6 }} />
+          <FontAwesome5 name="archive" size={13} color="#DC2626" style={{ marginRight: 6 }} />
           <Text style={styles.archiveButtonText}>Archive Product</Text>
         </Pressable>
       </ScrollView>
@@ -661,6 +669,58 @@ export default function ProductDetailScreen() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+
+      {/* Archive Product Confirmation Modal */}
+      <Modal
+        visible={showArchiveModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!isArchiving) setShowArchiveModal(false);
+        }}
+      >
+        <View style={styles.confirmOverlay}>
+          <View style={styles.confirmCard}>
+            <View style={styles.confirmHeader}>
+              <Text style={styles.confirmTitle}>Archive Product</Text>
+              <Pressable
+                onPress={() => setShowArchiveModal(false)}
+                disabled={isArchiving}
+                hitSlop={8}
+              >
+                <FontAwesome name="times" size={16} color="#9CA3AF" />
+              </Pressable>
+            </View>
+
+            <Text style={styles.confirmText}>
+              Are you sure you want to archive{' '}
+              <Text style={{ fontWeight: '700', color: '#111827' }}>
+                {product.name}
+              </Text>
+              ? It will be hidden from POS and active inventory.
+            </Text>
+
+            <View style={styles.columns}>
+              <AppButton
+                onPress={() => setShowArchiveModal(false)}
+                title="Cancel"
+                variant="secondary"
+                disabled={isArchiving}
+                size="md"
+                style={{ flex: 1 }}
+              />
+              <AppButton
+                onPress={handleArchiveConfirm}
+                title={isArchiving ? 'Archiving…' : 'Archive'}
+                variant="danger"
+                loading={isArchiving}
+                size="md"
+                style={{ flex: 1 }}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
     </>
   );
 }
@@ -668,29 +728,27 @@ export default function ProductDetailScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: '#F8F9FA',
   },
   content: {
     padding: 16,
-    paddingBottom: 60,
+    paddingBottom: 48,
+    maxWidth: 720,
+    width: '100%',
+    alignSelf: 'center',
   },
   card: {
-    backgroundColor: '#ffffff',
-    borderRadius: 18,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
     padding: 16,
-    marginBottom: 14,
+    marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 3,
-    elevation: 2,
+    borderColor: '#E5E7EB',
   },
   cardTitle: {
     fontSize: 14,
-    fontWeight: '800',
-    color: '#0f172a',
+    fontWeight: '600',
+    color: '#111827',
   },
   headerRow: {
     flexDirection: 'row',
@@ -699,9 +757,9 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   productName: {
-    fontSize: 20,
-    fontWeight: '900',
-    color: '#0f172a',
+    fontSize: 19,
+    fontWeight: '700',
+    color: '#111827',
     letterSpacing: -0.3,
   },
   metaRow: {
@@ -756,25 +814,27 @@ const styles = StyleSheet.create({
   },
   priceLarge: {
     fontSize: 22,
-    fontWeight: '900',
-    color: '#047857',
+    fontWeight: '700',
+    color: '#111827',
     marginTop: 2,
+    letterSpacing: -0.3,
   },
   stockLarge: {
     fontSize: 22,
-    fontWeight: '900',
-    color: '#0f172a',
+    fontWeight: '700',
+    color: '#111827',
     marginTop: 2,
+    letterSpacing: -0.3,
   },
   unitSmall: {
     fontSize: 12,
     fontWeight: '500',
-    color: '#64748b',
+    color: '#6B7280',
   },
   actionsRow: {
     flexDirection: 'row',
-    gap: 12,
-    marginBottom: 14,
+    gap: 10,
+    marginBottom: 12,
   },
   restockActionBtn: {
     flex: 1,
@@ -782,34 +842,29 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#059669',
-    borderRadius: 14,
-    paddingVertical: 13,
-    shadowColor: '#059669',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 3,
+    borderRadius: 10,
+    paddingVertical: 12,
   },
   restockActionText: {
-    color: '#ffffff',
-    fontWeight: '800',
-    fontSize: 13,
+    color: '#FFFFFF',
+    fontWeight: '600',
+    fontSize: 14,
   },
   adjustActionBtn: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#fffbeb',
-    borderWidth: 1.5,
-    borderColor: '#fde68a',
-    borderRadius: 14,
-    paddingVertical: 13,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    borderRadius: 10,
+    paddingVertical: 12,
   },
   adjustActionText: {
-    color: '#92400e',
-    fontWeight: '800',
-    fontSize: 13,
+    color: '#111827',
+    fontWeight: '600',
+    fontSize: 14,
   },
   rowBetween: {
     flexDirection: 'row',
@@ -961,23 +1016,52 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#fff1f2',
-    borderWidth: 1.5,
-    borderColor: '#fecdd3',
-    borderRadius: 14,
-    paddingVertical: 14,
+    backgroundColor: 'transparent',
+    borderRadius: 10,
+    paddingVertical: 12,
   },
   archiveButtonText: {
-    color: '#be123c',
-    fontWeight: '800',
+    color: '#DC2626',
+    fontWeight: '600',
     fontSize: 13,
+  },
+  confirmOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(17, 24, 39, 0.42)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  confirmCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 20,
+    width: '100%',
+    maxWidth: 380,
+  },
+  confirmHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  confirmTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#111827',
+  },
+  confirmText: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: '#6B7280',
+    marginBottom: 20,
   },
   centered: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 20,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: '#F8F9FA',
   },
   loadingText: {
     marginTop: 10,

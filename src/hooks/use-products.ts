@@ -8,6 +8,7 @@ import {
   type AdjustStockInput,
 } from '@/database/repositories/product-repository';
 import { supabase } from '@/lib/supabase';
+import { subscribeOfflineEvents } from '@/lib/offline/offline-store';
 
 export function useProducts(initialFilter: ProductFilter = {}) {
   const [products, setProducts] = useState<Product[]>([]);
@@ -69,6 +70,14 @@ export function useProducts(initialFilter: ProductFilter = {}) {
     return () => {
       supabase.removeChannel(channel);
     };
+  }, []);
+
+  useEffect(() => {
+    return subscribeOfflineEvents((event) => {
+      if (event === 'synced' || event === 'cache') {
+        setReloadKey((k) => k + 1);
+      }
+    });
   }, []);
 
   const refresh = useCallback(async () => {
@@ -176,6 +185,15 @@ export function useProduct(id: number | null) {
     return () => {
       supabase.removeChannel(channel);
     };
+  }, [id]);
+
+  useEffect(() => {
+    if (!id) return;
+    return subscribeOfflineEvents((event) => {
+      if (event === 'synced' || event === 'cache') {
+        setReloadKey((k) => k + 1);
+      }
+    });
   }, [id]);
 
   const refresh = useCallback(async () => {

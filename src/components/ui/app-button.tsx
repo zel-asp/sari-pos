@@ -5,10 +5,11 @@ import {
   ActivityIndicator,
   StyleSheet,
   View,
-  StyleProp,
-  ViewStyle,
-  TextStyle,
+  type StyleProp,
+  type ViewStyle,
+  type TextStyle,
 } from 'react-native';
+import { DS } from '@/constants/design-system';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'warning' | 'outline';
 export type ButtonSize = 'sm' | 'md' | 'lg';
@@ -69,18 +70,12 @@ export function AppButton({
   };
 
   const getTextColor = () => {
-    if (variant === 'outline') return '#059669';
-    if (variant === 'secondary') return '#334155';
-    if (variant === 'warning') return '#92400e';
-    return '#ffffff';
+    if (variant === 'outline' || variant === 'secondary') return DS.colors.ink;
+    if (variant === 'warning') return DS.colors.warningDark;
+    return '#FFFFFF';
   };
 
-  const getSpinnerColor = () => {
-    if (variant === 'outline') return '#059669';
-    if (variant === 'secondary') return '#334155';
-    if (variant === 'warning') return '#92400e';
-    return '#ffffff';
-  };
+  const getSpinnerColor = () => getTextColor();
 
   return (
     <Pressable
@@ -136,7 +131,7 @@ export function AppButton({
 
 const styles = StyleSheet.create({
   baseBtn: {
-    borderRadius: 14,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
@@ -150,70 +145,54 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   primaryBtn: {
-    backgroundColor: '#059669',
-    shadowColor: '#059669',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.25,
-    shadowRadius: 6,
-    elevation: 3,
+    backgroundColor: DS.colors.primary,
   },
   secondaryBtn: {
-    backgroundColor: '#f1f5f9',
-    borderWidth: 1.5,
-    borderColor: '#cbd5e1',
+    backgroundColor: DS.colors.surfaceSubtle,
   },
   dangerBtn: {
-    backgroundColor: '#e11d48',
-    shadowColor: '#e11d48',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    elevation: 2,
+    backgroundColor: DS.colors.danger,
   },
   warningBtn: {
-    backgroundColor: '#fef3c7',
-    borderWidth: 1.5,
-    borderColor: '#fde68a',
+    backgroundColor: DS.colors.warningSoft,
   },
   outlineBtn: {
-    backgroundColor: 'transparent',
-    borderWidth: 1.5,
-    borderColor: '#059669',
+    backgroundColor: DS.colors.surface,
+    borderWidth: 1,
+    borderColor: DS.colors.border,
   },
   sizeSm: {
     paddingVertical: 7,
     paddingHorizontal: 12,
-    borderRadius: 10,
+    borderRadius: 8,
   },
   sizeMd: {
-    paddingVertical: 13,
-    paddingHorizontal: 18,
+    paddingVertical: 11,
+    paddingHorizontal: 16,
+    borderRadius: 10,
   },
   sizeLg: {
-    paddingVertical: 16,
-    paddingHorizontal: 22,
-    borderRadius: 16,
+    paddingVertical: 14,
+    paddingHorizontal: 20,
+    borderRadius: 12,
   },
   btnText: {
     fontSize: 14,
-    fontWeight: '800',
-    letterSpacing: 0.2,
+    fontWeight: '600',
+    letterSpacing: -0.1,
   },
   textSm: {
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   textLg: {
-    fontSize: 16,
-    fontWeight: '800',
+    fontSize: 15,
+    fontWeight: '600',
   },
   disabledBtn: {
-    opacity: 0.65,
-    shadowOpacity: 0,
-    elevation: 0,
+    opacity: 0.5,
   },
   pressedBtn: {
     opacity: 0.85,
-    transform: [{ scale: 0.98 }],
   },
 });

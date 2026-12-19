@@ -12,11 +12,15 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { DS } from "@/constants/design-system";
+import { useOffline } from "@/components/offline/offline-provider";
 
 export type NavTab =
   | "dashboard"
   | "overview"
   | "pos"
+  | "cashier"
+  | "cash-history"
   | "utang"
   | "inventory"
   | "stock-history"
@@ -27,51 +31,31 @@ interface NavItemConfig {
   label: string;
   route: string;
   icon: string;
-  badge?: string;
 }
 
 const NAV_ITEMS: NavItemConfig[] = [
-  {
-    id: "dashboard",
-    label: "Dashboard",
-    route: "/",
-    icon: "chart-pie",
-  },
+  { id: "dashboard", label: "Home", route: "/", icon: "home" },
   {
     id: "overview",
-    label: "Overview & Charts",
+    label: "Analytics",
     route: "/overview",
     icon: "chart-line",
   },
+  { id: "pos", label: "POS", route: "/pos", icon: "cash-register" },
+  { id: "cashier", label: "Wallet", route: "/cashier", icon: "wallet" },
   {
-    id: "pos",
-    label: "Sell (POS)",
-    route: "/pos",
-    icon: "cash-register",
+    id: "cash-history",
+    label: "Cash History",
+    route: "/cash-history",
+    icon: "receipt",
   },
-  {
-    id: "utang",
-    label: "Utang",
-    route: "/utang/index",
-    icon: "book-open",
-  },
-  {
-    id: "inventory",
-    label: "Inventory",
-    route: "/inventory",
-    icon: "boxes",
-  },
+  { id: "utang", label: "Utang", route: "/utang/index", icon: "book-open" },
+  { id: "inventory", label: "Inventory", route: "/inventory", icon: "boxes" },
   {
     id: "stock-history",
     label: "Stock History",
     route: "/stock-history",
     icon: "history",
-  },
-  {
-    id: "products/new",
-    label: "Add Product",
-    route: "/products/new",
-    icon: "plus-circle",
   },
 ];
 
@@ -89,8 +73,51 @@ export function AppLayout({
   children,
 }: AppLayoutProps) {
   const { width } = useWindowDimensions();
-  const isLargeScreen = width >= 768; // Tablet, iPad, Desktop/Large Screen
+  const isLargeScreen = width >= 768;
   const [menuOpen, setMenuOpen] = useState(false);
+  const { isOnline, pendingCount, openSyncModal, checkConnectivity } = useOffline();
+
+  const renderStatusBanner = () => {
+    if (isOnline && pendingCount === 0) return null;
+
+    if (!isOnline) {
+      return (
+        <View style={styles.offlineBanner}>
+          <View style={styles.bannerLeft}>
+            <FontAwesome5 name="exclamation-triangle" size={12} color={DS.colors.warningDark} />
+            <Text style={styles.offlineBannerText} numberOfLines={1}>
+              {pendingCount > 0
+                ? `Offline · ${pendingCount} saved locally`
+                : "You are offline · Saving locally"}
+            </Text>
+          </View>
+          <Pressable
+            onPress={() => {
+              checkConnectivity().catch(() => {});
+            }}
+            style={styles.offlineRetryBtn}
+            hitSlop={6}
+          >
+            <Text style={styles.offlineRetryText}>Retry</Text>
+          </Pressable>
+        </View>
+      );
+    }
+
+    return (
+      <Pressable onPress={openSyncModal} style={styles.pendingBanner}>
+        <View style={styles.bannerLeft}>
+          <FontAwesome5 name="cloud-upload-alt" size={12} color={DS.colors.primaryDark} />
+          <Text style={styles.pendingBannerText} numberOfLines={1}>
+            {pendingCount} local {pendingCount === 1 ? "change" : "changes"} ready to sync
+          </Text>
+        </View>
+        <View style={styles.pendingSyncPill}>
+          <Text style={styles.pendingSyncPillText}>Sync Now</Text>
+        </View>
+      </Pressable>
+    );
+  };
 
   const handleNavigate = (route: string) => {
     setMenuOpen(false);
@@ -101,92 +128,71 @@ export function AppLayout({
     }
   };
 
-  // --------------------------------------------------------------------------
-  // 1. Large Screen Sidebar Component
-  // --------------------------------------------------------------------------
+  const renderNavList = () =>
+    NAV_ITEMS.map((item) => {
+      const isActive = activeTab === item.id;
+      return (
+        <Pressable
+          key={item.id}
+          onPress={() => handleNavigate(item.route)}
+          style={({ pressed }) => [
+            styles.navItem,
+            isActive && styles.navItemActive,
+            pressed && { opacity: 0.75 },
+          ]}
+        >
+          <View style={styles.navIconWrap}>
+            <FontAwesome5
+              name={item.icon}
+              size={14}
+              color={isActive ? DS.colors.primary : DS.colors.inkSecondary}
+            />
+          </View>
+          <Text
+            style={[styles.navLabel, isActive && styles.navLabelActive]}
+            numberOfLines={1}
+          >
+            {item.label}
+          </Text>
+        </Pressable>
+      );
+    });
+
+  const renderAddProductCta = () => (
+    <Pressable
+      onPress={() => handleNavigate("/products/new")}
+      style={({ pressed }) => [
+        styles.addProductBtn,
+        pressed && { opacity: 0.85 },
+      ]}
+    >
+      <FontAwesome5 name="plus" size={12} color="#FFFFFF" />
+      <Text style={styles.addProductBtnText}>Add Product</Text>
+    </Pressable>
+  );
+
   const renderSidebar = () => (
     <View style={styles.sidebar}>
-      {/* Brand Header */}
       <View style={styles.sidebarBrand}>
-        <View style={styles.brandIconCircle}>
-          <FontAwesome5 name="store" size={18} color="#ffffff" />
+        <View style={styles.brandIcon}>
+          <FontAwesome5 name="store" size={14} color="#FFFFFF" />
         </View>
-        <View style={styles.brandTextWrap}>
-          <Text style={styles.brandTitle}>Sari POS</Text>
-          <Text style={styles.brandSubtitle}>Cloud Point of Sale</Text>
-        </View>
+        <Text style={styles.brandTitle}>Sari POS</Text>
       </View>
 
-      {/* Navigation Items */}
-      <ScrollView
-        style={styles.sidebarNavScroll}
-        showsVerticalScrollIndicator={false}
-      >
-        <Text style={styles.navSectionHeading}>MAIN MENU</Text>
-        {NAV_ITEMS.map((item) => {
-          const isActive = activeTab === item.id;
-          return (
-            <Pressable
-              key={item.id}
-              onPress={() => handleNavigate(item.route)}
-              style={({ pressed }) => [
-                styles.sidebarNavItem,
-                isActive && styles.sidebarNavItemActive,
-                pressed && { opacity: 0.8 },
-              ]}
-            >
-              <View
-                style={[
-                  styles.navItemIconBox,
-                  isActive && styles.navItemIconBoxActive,
-                ]}
-              >
-                <FontAwesome5
-                  name={item.icon}
-                  size={15}
-                  color={isActive ? "#059669" : "#64748b"}
-                />
-              </View>
-              <Text
-                style={[
-                  styles.sidebarNavLabel,
-                  isActive && styles.sidebarNavLabelActive,
-                ]}
-              >
-                {item.label}
-              </Text>
-              {isActive && <View style={styles.activePillIndicator} />}
-            </Pressable>
-          );
-        })}
+      <ScrollView style={styles.navScroll} showsVerticalScrollIndicator={false}>
+        {renderNavList()}
       </ScrollView>
 
-      {/* Cloud & Store Footer */}
-      <View style={styles.sidebarFooter}>
-        <Text style={styles.footerVersionText}>v1.0.0 • Offline Ready</Text>
-      </View>
+      <View style={styles.sidebarFooter}>{renderAddProductCta()}</View>
     </View>
   );
 
-  // --------------------------------------------------------------------------
-  // 2. Mobile Menu Bar (Top Header & Slide Drawer)
-  // --------------------------------------------------------------------------
   const renderMobileMenuBar = () => (
     <View style={styles.menuBar}>
-      <View style={styles.menuBarLeft}>
-        <View style={styles.menuBarBrandIcon}>
-          <FontAwesome5 name="store" size={14} color="#059669" />
-        </View>
-        <View style={styles.menuBarTitleWrap}>
-          <Text
-            style={styles.menuBarTitle}
-            numberOfLines={1}
-            ellipsizeMode="tail"
-          >
-            {title || "Sari POS"}
-          </Text>
-        </View>
-      </View>
+      <Text style={styles.menuBarTitle} numberOfLines={1} ellipsizeMode="tail">
+        {title || "Sari POS"}
+      </Text>
       <View style={styles.menuBarRight}>
         {headerRight ? (
           <View style={styles.menuBarCustomAction}>{headerRight}</View>
@@ -198,8 +204,9 @@ export function AppLayout({
             pressed && styles.menuButtonPressed,
           ]}
           accessibilityLabel="Open navigation menu"
+          hitSlop={6}
         >
-          <FontAwesome5 name="bars" size={18} color="#0f172a" />
+          <FontAwesome5 name="bars" size={17} color={DS.colors.ink} />
         </Pressable>
       </View>
     </View>
@@ -218,82 +225,46 @@ export function AppLayout({
           onPress={() => setMenuOpen(false)}
         />
         <View style={styles.drawerPanel}>
-          {/* Drawer Header */}
           <SafeAreaView edges={["top"]} style={styles.drawerHeaderSafe}>
             <View style={styles.drawerHeader}>
               <View style={styles.drawerBrandRow}>
-                <View style={styles.drawerBrandIcon}>
-                  <FontAwesome5 name="store" size={16} color="#ffffff" />
+                <View style={styles.brandIcon}>
+                  <FontAwesome5 name="store" size={13} color="#FFFFFF" />
                 </View>
-                <View>
-                  <Text style={styles.drawerBrandTitle}>Sari POS</Text>
-                  <Text style={styles.drawerBrandSub}>Menu</Text>
-                </View>
+                <Text style={styles.brandTitle}>Sari POS</Text>
               </View>
               <Pressable
                 onPress={() => setMenuOpen(false)}
                 style={({ pressed }) => [
                   styles.drawerCloseBtn,
-                  pressed && { opacity: 0.7 },
+                  pressed && { backgroundColor: DS.colors.surfaceSubtle },
                 ]}
+                hitSlop={8}
               >
-                <FontAwesome name="times" size={18} color="#64748b" />
+                <FontAwesome
+                  name="times"
+                  size={16}
+                  color={DS.colors.inkSecondary}
+                />
               </Pressable>
             </View>
           </SafeAreaView>
 
-          {/* Drawer Links */}
-          <ScrollView style={styles.drawerLinksScroll}>
-            <Text style={styles.drawerSectionTitle}>NAVIGATION</Text>
-            {NAV_ITEMS.map((item) => {
-              const isActive = activeTab === item.id;
-              return (
-                <Pressable
-                  key={item.id}
-                  onPress={() => handleNavigate(item.route)}
-                  style={({ pressed }) => [
-                    styles.drawerItem,
-                    isActive && styles.drawerItemActive,
-                    pressed && { opacity: 0.8 },
-                  ]}
-                >
-                  <View style={styles.drawerItemLeft}>
-                    <View
-                      style={[
-                        styles.drawerItemIconBox,
-                        isActive && styles.drawerItemIconBoxActive,
-                      ]}
-                    >
-                      <FontAwesome5
-                        name={item.icon}
-                        size={16}
-                        color={isActive ? "#059669" : "#64748b"}
-                      />
-                    </View>
-                    <Text
-                      style={[
-                        styles.drawerItemLabel,
-                        isActive && styles.drawerItemLabelActive,
-                      ]}
-                      numberOfLines={1}
-                      ellipsizeMode="tail"
-                    >
-                      {item.label}
-                    </Text>
-                  </View>
-                  {isActive && <View style={styles.activePillIndicator} />}
-                </Pressable>
-              );
-            })}
+          <ScrollView
+            style={styles.drawerLinksScroll}
+            showsVerticalScrollIndicator={false}
+          >
+            {renderNavList()}
           </ScrollView>
+
+          <SafeAreaView edges={["bottom"]} style={styles.drawerFooterSafe}>
+            <View style={styles.drawerFooter}>{renderAddProductCta()}</View>
+          </SafeAreaView>
         </View>
       </View>
     </Modal>
   );
 
-  // --------------------------------------------------------------------------
-  // Main Render (Sidebar on Desktop/Tablet, Menu Bar on Mobile)
-  // --------------------------------------------------------------------------
   if (isLargeScreen) {
     return (
       <View style={styles.largeContainer}>
@@ -307,18 +278,19 @@ export function AppLayout({
               ) : null}
             </View>
           ) : null}
+          {renderStatusBanner()}
           <View style={styles.largeContentInner}>{children}</View>
         </View>
       </View>
     );
   }
 
-  // Mobile layout
   return (
     <View style={styles.mobileContainer}>
       <SafeAreaView edges={["top"]} style={styles.safeHeaderWrapper}>
         {renderMobileMenuBar()}
       </SafeAreaView>
+      {renderStatusBanner()}
       <View style={styles.mobileContentArea}>{children}</View>
       {renderMobileDrawer()}
     </View>
@@ -326,162 +298,109 @@ export function AppLayout({
 }
 
 const styles = StyleSheet.create({
-  // Large Screen / Sidebar styles
   largeContainer: {
     flex: 1,
     flexDirection: "row",
-    backgroundColor: "#f8fafc",
+    backgroundColor: DS.colors.bg,
   },
   sidebar: {
-    width: 260,
-    backgroundColor: "#ffffff",
+    width: DS.layout.sidebarWidth,
+    backgroundColor: DS.colors.surface,
     borderRightWidth: 1,
-    borderRightColor: "#e2e8f0",
-    paddingTop: Platform.OS === "web" ? 24 : 44,
-    paddingHorizontal: 16,
-    paddingBottom: 20,
-    justifyContent: "space-between",
+    borderRightColor: DS.colors.border,
+    paddingTop: Platform.OS === "web" ? 20 : 44,
+    paddingHorizontal: 14,
+    paddingBottom: 16,
   },
   sidebarBrand: {
     flexDirection: "row",
     alignItems: "center",
+    gap: 10,
     paddingHorizontal: 8,
-    marginBottom: 28,
+    marginBottom: 24,
   },
-  brandIconCircle: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: "#059669",
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 12,
-    shadowColor: "#059669",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 4,
-  },
-  brandTextWrap: {
-    flex: 1,
-  },
-  brandTitle: {
-    fontSize: 18,
-    fontWeight: "900",
-    color: "#0f172a",
-    letterSpacing: -0.3,
-  },
-  brandSubtitle: {
-    fontSize: 11,
-    color: "#64748b",
-    fontWeight: "600",
-  },
-  sidebarNavScroll: {
-    flex: 1,
-  },
-  navSectionHeading: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: "#94a3b8",
-    letterSpacing: 0.8,
-    marginBottom: 10,
-    marginLeft: 8,
-  },
-  sidebarNavItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: 11,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-    marginBottom: 4,
-    position: "relative",
-  },
-  sidebarNavItemActive: {
-    backgroundColor: "#ecfdf5",
-  },
-  navItemIconBox: {
+  brandIcon: {
     width: 32,
     height: 32,
     borderRadius: 8,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: DS.colors.primary,
     alignItems: "center",
     justifyContent: "center",
-    marginRight: 12,
   },
-  navItemIconBoxActive: {
-    backgroundColor: "#d1fae5",
+  brandTitle: {
+    fontSize: 16,
+    fontWeight: "700",
+    color: DS.colors.ink,
+    letterSpacing: -0.3,
   },
-  sidebarNavLabel: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#475569",
+  navScroll: {
     flex: 1,
   },
-  sidebarNavLabelActive: {
-    color: "#059669",
-    fontWeight: "800",
-  },
-  activePillIndicator: {
-    width: 4,
-    height: 18,
-    borderRadius: 2,
-    backgroundColor: "#059669",
-    flexShrink: 0,
-  },
-  sidebarFooter: {
-    borderTopWidth: 1,
-    borderTopColor: "#f1f5f9",
-    paddingTop: 16,
-    paddingHorizontal: 8,
-  },
-  cloudBadge: {
+  navItem: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#f0fdf4",
+    paddingVertical: 10,
     paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 20,
-    alignSelf: "flex-start",
-    marginBottom: 8,
-    borderWidth: 1,
-    borderColor: "#bbf7d0",
+    borderRadius: 9,
+    marginBottom: 2,
   },
-  greenDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: "#10b981",
-    marginRight: 6,
+  navItemActive: {
+    backgroundColor: DS.colors.surfaceSubtle,
   },
-  cloudBadgeText: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: "#047857",
+  navIconWrap: {
+    width: 24,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 10,
   },
-  footerVersionText: {
-    fontSize: 11,
-    color: "#94a3b8",
+  navLabel: {
+    fontSize: 14,
     fontWeight: "500",
+    color: DS.colors.inkSecondary,
+    flex: 1,
+  },
+  navLabelActive: {
+    color: DS.colors.ink,
+    fontWeight: "600",
+  },
+  sidebarFooter: {
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: DS.colors.divider,
+  },
+  addProductBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: DS.colors.primary,
+    paddingVertical: 11,
+    borderRadius: 10,
+  },
+  addProductBtnText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#FFFFFF",
   },
   mainContentArea: {
     flex: 1,
-    backgroundColor: "#f8fafc",
+    backgroundColor: DS.colors.bg,
   },
   largeTopHeader: {
-    height: 64,
-    backgroundColor: "#ffffff",
+    height: 60,
+    backgroundColor: DS.colors.surface,
     borderBottomWidth: 1,
-    borderBottomColor: "#e2e8f0",
+    borderBottomColor: DS.colors.border,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 24,
   },
   largeTopTitle: {
-    fontSize: 20,
-    fontWeight: "800",
-    color: "#0f172a",
-    letterSpacing: -0.4,
+    fontSize: 18,
+    fontWeight: "700",
+    color: DS.colors.ink,
+    letterSpacing: -0.3,
   },
   largeTopHeaderRight: {
     flexDirection: "row",
@@ -491,209 +410,169 @@ const styles = StyleSheet.create({
     flex: 1,
   },
 
-  // Mobile Menu Bar Styles
+  // Mobile
   mobileContainer: {
     flex: 1,
-    backgroundColor: "#f8fafc",
+    backgroundColor: DS.colors.bg,
   },
   safeHeaderWrapper: {
-    backgroundColor: "#ffffff",
+    backgroundColor: DS.colors.surface,
     borderBottomWidth: 1,
-    borderBottomColor: "#e2e8f0",
+    borderBottomColor: DS.colors.border,
   },
   menuBar: {
-    minHeight: 56,
+    height: 56,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 12,
-    backgroundColor: "#ffffff",
-  },
-  menuBarLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    flex: 1,
-    flexShrink: 1,
-    marginRight: 6,
-    overflow: "hidden",
-  },
-  menuBarBrandIcon: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
-    backgroundColor: "#ecfdf5",
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 8,
-    borderWidth: 1,
-    borderColor: "#a7f3d0",
-    flexShrink: 0,
-  },
-  menuButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
-    backgroundColor: "#f1f5f9",
-    alignItems: "center",
-    justifyContent: "center",
-    marginLeft: 6,
-    flexShrink: 0,
-  },
-  menuButtonPressed: {
-    backgroundColor: "#e2e8f0",
-  },
-  menuBarTitleWrap: {
-    flex: 1,
-    flexShrink: 1,
-    justifyContent: "center",
+    paddingHorizontal: 16,
+    backgroundColor: DS.colors.surface,
   },
   menuBarTitle: {
-    fontSize: 15,
-    fontWeight: "800",
-    color: "#0f172a",
-    letterSpacing: -0.2,
+    fontSize: 17,
+    fontWeight: "700",
+    color: DS.colors.ink,
+    letterSpacing: -0.3,
+    flex: 1,
+    marginRight: 8,
   },
   menuBarRight: {
     flexDirection: "row",
     alignItems: "center",
+    gap: 4,
     flexShrink: 0,
-    justifyContent: "flex-end",
   },
   menuBarCustomAction: {
     marginRight: 2,
+  },
+  menuButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  menuButtonPressed: {
+    backgroundColor: DS.colors.surfaceSubtle,
   },
   mobileContentArea: {
     flex: 1,
   },
 
-  // Mobile Drawer Modal
+  // Drawer
   drawerOverlay: {
     flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.45)",
+    backgroundColor: "rgba(17, 24, 39, 0.35)",
     flexDirection: "row",
     justifyContent: "flex-end",
   },
   drawerPanel: {
-    width: "78%",
-    maxWidth: 320,
-    backgroundColor: "#ffffff",
+    width: "75%",
+    maxWidth: 290,
+    backgroundColor: DS.colors.surface,
     height: "100%",
-    shadowColor: "#000",
-    shadowOffset: { width: -4, height: 0 },
-    shadowOpacity: 0.15,
-    shadowRadius: 16,
-    elevation: 16,
-    justifyContent: "space-between",
+    ...DS.floatingShadow,
   },
   drawerHeaderSafe: {
-    backgroundColor: "#ffffff",
-    paddingTop: Platform.OS === "android" ? 12 : 0,
+    backgroundColor: DS.colors.surface,
   },
   drawerHeader: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 20,
-    paddingVertical: 18,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: "#f1f5f9",
+    borderBottomColor: DS.colors.divider,
   },
   drawerBrandRow: {
     flexDirection: "row",
     alignItems: "center",
-  },
-  drawerBrandIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: "#059669",
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 12,
-  },
-  drawerBrandTitle: {
-    fontSize: 16,
-    fontWeight: "900",
-    color: "#0f172a",
-  },
-  drawerBrandSub: {
-    fontSize: 11,
-    color: "#64748b",
-    fontWeight: "600",
+    gap: 10,
   },
   drawerCloseBtn: {
-    width: 34,
-    height: 34,
+    width: 32,
+    height: 32,
     borderRadius: 8,
-    backgroundColor: "#f8fafc",
     alignItems: "center",
     justifyContent: "center",
   },
   drawerLinksScroll: {
     flex: 1,
-    paddingHorizontal: 16,
-    paddingTop: 18,
-    paddingBottom: 24,
+    paddingHorizontal: 12,
+    paddingTop: 12,
   },
-  drawerSectionTitle: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: "#94a3b8",
-    letterSpacing: 0.8,
-    marginBottom: 12,
-    marginLeft: 8,
-  },
-  drawerItem: {
-    flexDirection: "row",
-    flexWrap: "nowrap",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: 14,
-    paddingHorizontal: 14,
-    borderRadius: 12,
-    marginBottom: 8,
-  },
-  drawerItemActive: {
-    backgroundColor: "#ecfdf5",
-  },
-  drawerItemLeft: {
-    flexDirection: "row",
-    flexWrap: "nowrap",
-    alignItems: "center",
-    flex: 1,
-    flexShrink: 1,
-    minWidth: 0,
-    marginRight: 12,
-    overflow: "hidden",
-  },
-  drawerItemIconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: "#f1f5f9",
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 14,
-    flexShrink: 0,
-  },
-  drawerItemIconBoxActive: {
-    backgroundColor: "#d1fae5",
-  },
-  drawerItemLabel: {
-    fontSize: 15,
-    fontWeight: "600",
-    color: "#334155",
-    flex: 1,
-    flexShrink: 1,
-  },
-  drawerItemLabelActive: {
-    color: "#059669",
-    fontWeight: "800",
+  drawerFooterSafe: {
+    backgroundColor: DS.colors.surface,
   },
   drawerFooter: {
-    paddingHorizontal: 18,
-    paddingVertical: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
     borderTopWidth: 1,
-    borderTopColor: "#f1f5f9",
+    borderTopColor: DS.colors.divider,
+  },
+
+  // Offline / Pending Sync Banners
+  offlineBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: DS.colors.warningSoft,
+    borderBottomWidth: 1,
+    borderBottomColor: "#FDE68A",
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    gap: 10,
+  },
+  offlineBannerText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: DS.colors.warningDark,
+    flexShrink: 1,
+  },
+  offlineRetryBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 6,
+    backgroundColor: "rgba(180, 83, 9, 0.12)",
+  },
+  offlineRetryText: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: DS.colors.warningDark,
+  },
+  pendingBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: DS.colors.primarySoft,
+    borderBottomWidth: 1,
+    borderBottomColor: "#A7F3D0",
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    gap: 10,
+  },
+  pendingBannerText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: DS.colors.primaryDark,
+    flexShrink: 1,
+  },
+  pendingSyncPill: {
+    backgroundColor: DS.colors.primary,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  pendingSyncPillText: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: "#FFFFFF",
+  },
+  bannerLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    flex: 1,
   },
 });

@@ -1,15 +1,15 @@
-import { AppLayout } from "@/components/navigation/app-layout";
-import { ProductCard } from "@/components/products/product-card";
-import { AppButton } from "@/components/ui/app-button";
-import { Pagination } from "@/components/ui/pagination";
-import { useToast } from "@/components/ui/toast";
-import { useProducts } from "@/hooks/use-products";
-import { formatPHP } from "@/utils/currency";
-import { FontAwesome, FontAwesome5 } from "@expo/vector-icons";
-import { router, Stack } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { AppLayout } from '@/components/navigation/app-layout';
+import { ProductCard } from '@/components/products/product-card';
+import { AppButton } from '@/components/ui/app-button';
+import { Pagination } from '@/components/ui/pagination';
+import { Skeleton } from '@/components/ui/skeleton';
+import { DS } from '@/constants/design-system';
+import { useProducts } from '@/hooks/use-products';
+import { formatPHP } from '@/utils/currency';
+import { FontAwesome5 } from '@expo/vector-icons';
+import { router, Stack } from 'expo-router';
+import { useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
   Pressable,
   RefreshControl,
@@ -17,23 +17,20 @@ import {
   Text,
   TextInput,
   View,
-} from "react-native";
+} from 'react-native';
 
-type StatusFilter = "all" | "low_stock" | "out_of_stock";
+type StatusFilter = 'all' | 'low_stock' | 'out_of_stock';
 
 const PAGE_SIZE = 15;
 
 export default function InventoryScreen() {
-  const { products, categories, loading, refresh } =
-    useProducts();
+  const { products, categories, loading, refresh } = useProducts();
 
-  const [search, setSearch] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState<string>("All");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [search, setSearch] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<string>('All');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [page, setPage] = useState(1);
-  const [seeding, setSeeding] = useState(false);
 
-  // Compute summary stats
   const stats = useMemo(() => {
     let lowStockCount = 0;
     let outOfStockCount = 0;
@@ -56,28 +53,21 @@ export default function InventoryScreen() {
     };
   }, [products]);
 
-  // Client-side filtering for fast responsive typing
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
 
     return products.filter((p) => {
-      // Status filter
-      if (statusFilter === "low_stock") {
-        if (!(p.stock_quantity <= p.minimum_stock && p.stock_quantity > 0))
-          return false;
-      } else if (statusFilter === "out_of_stock") {
+      if (statusFilter === 'low_stock') {
+        if (!(p.stock_quantity <= p.minimum_stock && p.stock_quantity > 0)) return false;
+      } else if (statusFilter === 'out_of_stock') {
         if (p.stock_quantity > 0) return false;
       }
 
-      // Category filter
-      if (selectedCategory !== "All" && p.category !== selectedCategory) {
-        return false;
-      }
+      if (selectedCategory !== 'All' && p.category !== selectedCategory) return false;
 
-      // Search filter
       if (q) {
         const matchesName = p.name.toLowerCase().includes(q);
-        const matchesBarcode = p.barcode ? p.barcode.includes(q) : false;
+        const matchesBarcode = p.barcode ? p.barcode.toLowerCase().includes(q) : false;
         if (!matchesName && !matchesBarcode) return false;
       }
 
@@ -85,288 +75,195 @@ export default function InventoryScreen() {
     });
   }, [products, search, selectedCategory, statusFilter]);
 
-  // Reset page when filter changes
-  useEffect(() => {
-    setPage(1);
-  }, [search, selectedCategory, statusFilter]);
-
-  // Paginate products (15 per page)
   const paginatedProducts = useMemo(() => {
     const start = (page - 1) * PAGE_SIZE;
     return filteredProducts.slice(start, start + PAGE_SIZE);
   }, [filteredProducts, page]);
 
-  const toast = useToast();
+  const clearFilters = () => {
+    setSearch('');
+    setStatusFilter('all');
+    setSelectedCategory('All');
+    setPage(1);
+  };
 
   return (
     <>
       <Stack.Screen options={{ headerShown: false }} />
       <AppLayout
         activeTab="inventory"
-        title="Inventory & Products"
+        title="Inventory"
         headerRight={
-          <View style={{ flexDirection: "row", alignItems: "center" }}>
+          <View style={styles.headerActions}>
             <Pressable
-              onPress={() => router.push("/stock-history")}
-              style={styles.headerHistoryButton}
+              onPress={() => router.push('/stock-history')}
+              style={({ pressed }) => [styles.headerIconBtn, pressed && { opacity: 0.7 }]}
+              accessibilityLabel="Stock History"
             >
-              <FontAwesome5
-                name="history"
-                size={11}
-                color="#059669"
-                style={{ marginRight: 4 }}
-              />
-              <Text style={styles.headerHistoryButtonText}>History</Text>
+              <FontAwesome5 name="history" size={14} color={DS.colors.ink} />
             </Pressable>
             <Pressable
-              onPress={() => router.push("/products/new")}
-              style={styles.headerButton}
+              onPress={() => router.push('/products/new')}
+              style={({ pressed }) => [styles.headerAddBtn, pressed && { opacity: 0.85 }]}
             >
-              <FontAwesome5
-                name="plus"
-                size={10}
-                color="#ffffff"
-                style={{ marginRight: 5 }}
-              />
-              <Text style={styles.headerButtonText}>Add Product</Text>
+              <FontAwesome5 name="plus" size={10} color="#FFFFFF" />
+              <Text style={styles.headerAddText}>Add</Text>
             </Pressable>
           </View>
         }
       >
         <View style={styles.container}>
-          {/* Top Summary Bar */}
-          <View style={styles.summaryBar}>
-            <View style={styles.summaryTopRow}>
-              <View>
-                <View style={styles.liveBadgeRow}>
-                  <Text style={styles.valuationLabel}>
-                    Inventory Valuation (Cost)
-                  </Text>
-                </View>
-                <Text style={styles.valuationValue}>
-                  {formatPHP(stats.totalValuation)}
-                </Text>
+          {/* Compact Filter Header */}
+          <View style={styles.filterHeader}>
+            <View style={styles.filterInner}>
+              <View style={styles.valueRow}>
+                <Text style={styles.valueLabel}>Stock Value</Text>
+                <Text style={styles.valueAmount}>{formatPHP(stats.totalValuation)}</Text>
               </View>
-              <View style={styles.countPillsRow}>
-                <View style={styles.countPill}>
-                  <Text style={styles.countPillNumber}>{stats.totalCount}</Text>
-                  <Text style={styles.countPillLabel}>Products</Text>
-                </View>
-                {stats.lowStockCount > 0 && (
-                  <View style={[styles.countPill, styles.countPillWarning]}>
-                    <Text
-                      style={[styles.countPillNumber, { color: "#92400e" }]}
-                    >
-                      {stats.lowStockCount}
-                    </Text>
-                    <Text style={[styles.countPillLabel, { color: "#b45309" }]}>
-                      Low
-                    </Text>
-                  </View>
-                )}
-                {stats.outOfStockCount > 0 && (
-                  <View style={[styles.countPill, styles.countPillDanger]}>
-                    <Text
-                      style={[styles.countPillNumber, { color: "#9f1239" }]}
-                    >
-                      {stats.outOfStockCount}
-                    </Text>
-                    <Text style={[styles.countPillLabel, { color: "#be123c" }]}>
-                      Out
-                    </Text>
-                  </View>
+
+              <View style={styles.searchBox}>
+                <FontAwesome5
+                  name="search"
+                  size={13}
+                  color={DS.colors.inkMuted}
+                  style={{ marginRight: 8 }}
+                />
+                <TextInput
+                  value={search}
+                  onChangeText={(text) => {
+                    setSearch(text);
+                    setPage(1);
+                  }}
+                  placeholder="Search name or barcode..."
+                  placeholderTextColor={DS.colors.inkMuted}
+                  style={styles.searchInput}
+                />
+                {search.length > 0 && (
+                  <Pressable
+                    onPress={() => {
+                      setSearch('');
+                      setPage(1);
+                    }}
+                    hitSlop={8}
+                  >
+                    <FontAwesome5 name="times-circle" size={14} color={DS.colors.inkMuted} />
+                  </Pressable>
                 )}
               </View>
-            </View>
 
-            {/* Search Box with Search Icon */}
-            <View style={styles.searchBox}>
-              <FontAwesome
-                name="search"
-                size={14}
-                color="#64748b"
-                style={{ marginRight: 8 }}
-              />
-              <TextInput
-                value={search}
-                onChangeText={setSearch}
-                placeholder="Search product name or barcode..."
-                placeholderTextColor="#94a3b8"
-                style={styles.searchInput}
-                clearButtonMode="while-editing"
-              />
-              {search.length > 0 && (
-                <Pressable onPress={() => setSearch("")}>
-                  <FontAwesome name="times-circle" size={16} color="#94a3b8" />
-                </Pressable>
-              )}
-            </View>
-
-            {/* Status Filter Tabs with Icons */}
-            <View style={styles.filterTabsRow}>
-              <Pressable
-                onPress={() => setStatusFilter("all")}
-                style={[
-                  styles.filterTab,
-                  statusFilter === "all" && styles.filterTabActive,
-                ]}
-              >
-                <FontAwesome5
-                  name="boxes"
-                  size={11}
-                  color={statusFilter === "all" ? "#ffffff" : "#64748b"}
-                  style={{ marginRight: 5 }}
-                />
-                <Text
-                  style={[
-                    styles.filterTabText,
-                    statusFilter === "all" && styles.filterTabTextActive,
-                  ]}
-                >
-                  All ({stats.totalCount})
-                </Text>
-              </Pressable>
-
-              <Pressable
-                onPress={() => setStatusFilter("low_stock")}
-                style={[
-                  styles.filterTab,
-                  statusFilter === "low_stock" && styles.filterTabWarning,
-                ]}
-              >
-                <FontAwesome5
-                  name="exclamation-triangle"
-                  size={11}
-                  color={statusFilter === "low_stock" ? "#ffffff" : "#b45309"}
-                  style={{ marginRight: 5 }}
-                />
-                <Text
-                  style={[
-                    styles.filterTabText,
-                    statusFilter === "low_stock" && styles.filterTabTextActive,
-                  ]}
-                >
-                  Low Stock ({stats.lowStockCount})
-                </Text>
-              </Pressable>
-
-              <Pressable
-                onPress={() => setStatusFilter("out_of_stock")}
-                style={[
-                  styles.filterTab,
-                  statusFilter === "out_of_stock" && styles.filterTabDanger,
-                ]}
-              >
-                <FontAwesome5
-                  name="times-circle"
-                  size={11}
-                  color={
-                    statusFilter === "out_of_stock" ? "#ffffff" : "#be123c"
-                  }
-                  style={{ marginRight: 5 }}
-                />
-                <Text
-                  style={[
-                    styles.filterTabText,
-                    statusFilter === "out_of_stock" &&
-                      styles.filterTabTextActive,
-                  ]}
-                >
-                  Out ({stats.outOfStockCount})
-                </Text>
-              </Pressable>
-            </View>
-          </View>
-
-          {/* Categories Horizontal Scroll */}
-          {categories.length > 0 && (
-            <View style={styles.categoriesBar}>
-              <FlatList
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                data={["All", ...categories]}
-                keyExtractor={(cat) => cat}
-                contentContainerStyle={{ paddingHorizontal: 16 }}
-                renderItem={({ item: cat }) => {
-                  const isSelected = selectedCategory === cat;
+              {/* Status Filter Pills */}
+              <View style={styles.statusRow}>
+                {(
+                  [
+                    { id: 'all', label: `All (${stats.totalCount})`, dot: null },
+                    {
+                      id: 'low_stock',
+                      label: `Low (${stats.lowStockCount})`,
+                      dot: DS.colors.warning,
+                    },
+                    {
+                      id: 'out_of_stock',
+                      label: `Out (${stats.outOfStockCount})`,
+                      dot: DS.colors.danger,
+                    },
+                  ] as const
+                ).map((tab) => {
+                  const active = statusFilter === tab.id;
                   return (
                     <Pressable
-                      onPress={() => setSelectedCategory(cat)}
-                      style={[
-                        styles.categoryPill,
-                        isSelected && styles.categoryPillSelected,
-                      ]}
+                      key={tab.id}
+                      onPress={() => {
+                        setStatusFilter(tab.id);
+                        setPage(1);
+                      }}
+                      style={[styles.statusPill, active && styles.statusPillActive]}
                     >
+                      {tab.dot && !active && (
+                        <View style={[styles.statusDot, { backgroundColor: tab.dot }]} />
+                      )}
                       <Text
                         style={[
-                          styles.categoryPillText,
-                          isSelected && styles.categoryPillTextSelected,
+                          styles.statusPillText,
+                          active && styles.statusPillTextActive,
                         ]}
                       >
-                        {cat}
+                        {tab.label}
                       </Text>
                     </Pressable>
                   );
-                }}
-              />
+                })}
+              </View>
+
+              {/* Horizontal Category Chips */}
+              {categories.length > 0 && (
+                <FlatList
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  data={['All', ...categories]}
+                  keyExtractor={(cat) => cat}
+                  contentContainerStyle={styles.categoryScroll}
+                  renderItem={({ item: cat }) => {
+                    const active = selectedCategory === cat;
+                    return (
+                      <Pressable
+                        onPress={() => {
+                          setSelectedCategory(cat);
+                          setPage(1);
+                        }}
+                        style={[styles.catChip, active && styles.catChipActive]}
+                      >
+                        <Text
+                          style={[
+                            styles.catChipText,
+                            active && styles.catChipTextActive,
+                          ]}
+                        >
+                          {cat}
+                        </Text>
+                      </Pressable>
+                    );
+                  }}
+                />
+              )}
             </View>
-          )}
+          </View>
 
           {/* Product List */}
           {loading ? (
-            <View style={styles.centered}>
-              <ActivityIndicator size="large" color="#059669" />
-              <Text style={styles.loadingText}>Loading inventory...</Text>
+            <View style={styles.listPad}>
+              <View style={styles.listInner}>
+                {[1, 2, 3, 4, 5].map((i) => (
+                  <Skeleton key={i} height={64} borderRadius={12} style={{ marginBottom: 8 }} />
+                ))}
+              </View>
             </View>
           ) : filteredProducts.length === 0 ? (
-            <View style={styles.emptyContainer}>
-              {products.length === 0 ? (
-                <View style={styles.emptyCard}>
-                  <View style={styles.emptyIconCircle}>
-                    <FontAwesome5 name="boxes" size={28} color="#059669" />
-                  </View>
-                  <Text style={styles.emptyTitle}>Inventory is Empty</Text>
-                  <Text style={styles.emptySubtitle}>
-                    Get started by adding your first product or load sample
-                    Philippine sari-sari store products.
-                  </Text>
-
+            <View style={styles.emptyWrap}>
+              <View style={styles.emptyCard}>
+                <Text style={styles.emptyTitle}>
+                  {products.length === 0 ? 'Inventory is empty' : 'No matching products'}
+                </Text>
+                <Text style={styles.emptySubtitle}>
+                  {products.length === 0
+                    ? 'Add your first product to start tracking stock and sales.'
+                    : 'Try adjusting your search or filter.'}
+                </Text>
+                {products.length === 0 ? (
                   <AppButton
-                    onPress={() => router.push("/products/new")}
-                    title="Add New Product"
-                    icon={
-                      <FontAwesome5 name="plus" size={12} color="#ffffff" />
-                    }
+                    onPress={() => router.push('/products/new')}
+                    title="Add Product"
+                    icon={<FontAwesome5 name="plus" size={12} color="#FFFFFF" />}
                     size="md"
-                    style={{ width: "100%" }}
                   />
-                </View>
-              ) : (
-                <View style={styles.emptyCard}>
-                  <View
-                    style={[
-                      styles.emptyIconCircle,
-                      { backgroundColor: "#f1f5f9" },
-                    ]}
-                  >
-                    <FontAwesome name="search" size={24} color="#94a3b8" />
-                  </View>
-                  <Text style={styles.emptyTitle}>No Matching Products</Text>
-                  <Text style={styles.emptySubtitle}>
-                    No products matched your search or filter criteria.
-                  </Text>
-                  <Pressable
-                    onPress={() => {
-                      setSearch("");
-                      setStatusFilter("all");
-                      setSelectedCategory("All");
-                    }}
-                    style={styles.resetButton}
-                  >
-                    <Text style={styles.resetButtonText}>Reset Filters</Text>
-                  </Pressable>
-                </View>
-              )}
+                ) : (
+                  <AppButton
+                    onPress={clearFilters}
+                    title="Reset Filters"
+                    variant="secondary"
+                    size="sm"
+                  />
+                )}
+              </View>
             </View>
           ) : (
             <FlatList
@@ -378,34 +275,31 @@ export default function InventoryScreen() {
                 <RefreshControl
                   refreshing={loading}
                   onRefresh={refresh}
-                  colors={["#059669"]}
+                  colors={[DS.colors.primary]}
                 />
               }
               ListFooterComponent={
-                <Pagination
-                  currentPage={page}
-                  totalItems={filteredProducts.length}
-                  pageSize={PAGE_SIZE}
-                  onPageChange={(p) => setPage(p)}
-                  itemName="products"
-                />
+                <View style={styles.listInner}>
+                  <Pagination
+                    currentPage={page}
+                    totalItems={filteredProducts.length}
+                    pageSize={PAGE_SIZE}
+                    onPageChange={setPage}
+                  />
+                </View>
               }
               renderItem={({ item }) => (
-                <ProductCard
-                  product={item}
-                  onPress={() =>
-                    router.push({
-                      pathname: "/products/[id]",
-                      params: { id: item.id.toString() },
-                    })
-                  }
-                  onRestockPress={() =>
-                    router.push({
-                      pathname: "/products/[id]",
-                      params: { id: item.id.toString() },
-                    })
-                  }
-                />
+                <View style={styles.listInner}>
+                  <ProductCard
+                    product={item}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/products/[id]',
+                        params: { id: item.id.toString() },
+                      })
+                    }
+                  />
+                </View>
               )}
             />
           )}
@@ -418,289 +312,174 @@ export default function InventoryScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#f1f5f9",
+    backgroundColor: DS.colors.bg,
   },
-  headerHistoryButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#ecfdf5",
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 12,
-    marginRight: 6,
-    borderWidth: 1,
-    borderColor: "#a7f3d0",
-  },
-  headerHistoryButtonText: {
-    color: "#059669",
-    fontWeight: "700",
-    fontSize: 12,
-  },
-  headerButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#059669",
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 12,
-  },
-  headerButtonText: {
-    color: "#ffffff",
-    fontWeight: "700",
-    fontSize: 12,
-  },
-  summaryBar: {
-    backgroundColor: "#ffffff",
-    padding: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: "#e2e8f0",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 3,
-    elevation: 2,
-  },
-  summaryTopRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 12,
-  },
-  liveBadgeRow: {
-    flexDirection: "row",
-    alignItems: "center",
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 8,
-    marginBottom: 2,
   },
-  valuationLabel: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: "#94a3b8",
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
+  headerIconBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 8,
+    backgroundColor: DS.colors.surfaceSubtle,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  valuationValue: {
-    fontSize: 22,
-    fontWeight: "900",
-    color: "#047857",
-    letterSpacing: -0.4,
-    marginTop: 2,
+  headerAddBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: DS.colors.primary,
+    paddingHorizontal: 12,
+    height: 34,
+    borderRadius: 8,
   },
-  countPillsRow: {
-    flexDirection: "row",
-    gap: 6,
-  },
-  countPill: {
-    backgroundColor: "#f8fafc",
-    borderWidth: 1,
-    borderColor: "#e2e8f0",
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 12,
-    alignItems: "center",
-    minWidth: 44,
-  },
-  countPillWarning: {
-    backgroundColor: "#fef3c7",
-    borderColor: "#fde68a",
-  },
-  countPillDanger: {
-    backgroundColor: "#ffe4e6",
-    borderColor: "#fecdd3",
-  },
-  countPillNumber: {
+  headerAddText: {
+    color: '#FFFFFF',
+    fontWeight: '600',
     fontSize: 13,
-    fontWeight: "800",
-    color: "#1e293b",
   },
-  countPillLabel: {
-    fontSize: 9,
-    color: "#64748b",
-    fontWeight: "600",
+
+  filterHeader: {
+    backgroundColor: DS.colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: DS.colors.border,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 10,
+  },
+  filterInner: {
+    width: '100%',
+    maxWidth: DS.layout.maxWidth,
+    alignSelf: 'center',
+  },
+  valueRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  valueLabel: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: DS.colors.inkSecondary,
+  },
+  valueAmount: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: DS.colors.ink,
+    letterSpacing: -0.3,
   },
   searchBox: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#f8fafc",
-    borderWidth: 1.5,
-    borderColor: "#cbd5e1",
-    borderRadius: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: DS.colors.surfaceSubtle,
+    borderRadius: 10,
     paddingHorizontal: 12,
-    paddingVertical: 8,
+    height: 40,
     marginBottom: 10,
   },
   searchInput: {
     flex: 1,
     fontSize: 14,
-    color: "#0f172a",
-    fontWeight: "500",
-    padding: 0,
+    color: DS.colors.ink,
+    paddingVertical: 0,
   },
-  filterTabsRow: {
-    flexDirection: "row",
+  statusRow: {
+    flexDirection: 'row',
     gap: 8,
+    marginBottom: 8,
   },
-  filterTab: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#f8fafc",
-    borderWidth: 1.5,
-    borderColor: "#e2e8f0",
+  statusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 10,
+    borderRadius: DS.radius.full,
+    backgroundColor: DS.colors.surfaceSubtle,
   },
-  filterTabActive: {
-    backgroundColor: "#1e293b",
-    borderColor: "#1e293b",
+  statusPillActive: {
+    backgroundColor: DS.colors.dark,
   },
-  filterTabWarning: {
-    backgroundColor: "#d97706",
-    borderColor: "#d97706",
+  statusDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
   },
-  filterTabDanger: {
-    backgroundColor: "#e11d48",
-    borderColor: "#e11d48",
-  },
-  filterTabText: {
+  statusPillText: {
     fontSize: 12,
-    fontWeight: "600",
-    color: "#475569",
+    fontWeight: '500',
+    color: DS.colors.inkSecondary,
   },
-  filterTabTextActive: {
-    color: "#ffffff",
-    fontWeight: "700",
+  statusPillTextActive: {
+    color: '#FFFFFF',
+    fontWeight: '600',
   },
-  categoriesBar: {
-    backgroundColor: "#ffffff",
-    borderBottomWidth: 1,
-    borderBottomColor: "#e2e8f0",
-    paddingVertical: 10,
+  categoryScroll: {
+    gap: 6,
+    paddingTop: 2,
   },
-  categoryPill: {
-    backgroundColor: "#f8fafc",
+  catChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: DS.radius.full,
     borderWidth: 1,
-    borderColor: "#cbd5e1",
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 20,
-    marginRight: 8,
+    borderColor: DS.colors.border,
+    backgroundColor: DS.colors.surface,
   },
-  categoryPillSelected: {
-    backgroundColor: "#059669",
-    borderColor: "#059669",
+  catChipActive: {
+    borderColor: DS.colors.primary,
+    backgroundColor: DS.colors.primarySoft,
   },
-  categoryPillText: {
+  catChipText: {
     fontSize: 12,
-    fontWeight: "600",
-    color: "#475569",
+    fontWeight: '500',
+    color: DS.colors.inkSecondary,
   },
-  categoryPillTextSelected: {
-    color: "#ffffff",
-    fontWeight: "700",
+  catChipTextActive: {
+    color: DS.colors.primaryDark,
+    fontWeight: '600',
+  },
+
+  listPad: {
+    padding: 16,
   },
   listContent: {
     padding: 16,
-    paddingBottom: 70,
+    paddingBottom: 48,
   },
-  centered: {
+  listInner: {
+    width: '100%',
+    maxWidth: DS.layout.maxWidth,
+    alignSelf: 'center',
+  },
+  emptyWrap: {
     flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  loadingText: {
-    marginTop: 10,
-    fontSize: 13,
-    color: "#64748b",
-    fontWeight: "500",
-  },
-  emptyContainer: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
+    alignItems: 'center',
+    justifyContent: 'center',
     padding: 20,
   },
   emptyCard: {
-    backgroundColor: "#ffffff",
-    borderRadius: 22,
-    padding: 24,
-    alignItems: "center",
-    width: "100%",
-    maxWidth: 380,
-    borderWidth: 1,
-    borderColor: "#e2e8f0",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    elevation: 2,
-  },
-  emptyIconCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: "#ecfdf5",
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: "#a7f3d0",
+    ...DS.card,
+    padding: 28,
+    alignItems: 'center',
+    width: '100%',
+    maxWidth: 340,
   },
   emptyTitle: {
-    fontSize: 18,
-    fontWeight: "800",
-    color: "#0f172a",
+    fontSize: 16,
+    fontWeight: '600',
+    color: DS.colors.ink,
     marginBottom: 6,
   },
   emptySubtitle: {
-    fontSize: 12,
-    color: "#64748b",
-    textAlign: "center",
-    lineHeight: 18,
-    marginBottom: 20,
-  },
-  primaryActionButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#059669",
-    borderRadius: 14,
-    paddingVertical: 13,
-    paddingHorizontal: 20,
-    width: "100%",
-    marginBottom: 10,
-  },
-  primaryActionButtonText: {
-    color: "#ffffff",
-    fontWeight: "700",
-    fontSize: 14,
-  },
-  secondaryActionButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#f8fafc",
-    borderWidth: 1.5,
-    borderColor: "#cbd5e1",
-    borderRadius: 14,
-    paddingVertical: 11,
-    paddingHorizontal: 16,
-    width: "100%",
-  },
-  secondaryActionButtonText: {
-    color: "#334155",
-    fontWeight: "600",
-    fontSize: 12,
-  },
-  resetButton: {
-    backgroundColor: "#e2e8f0",
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 10,
-  },
-  resetButtonText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: "#334155",
+    fontSize: 13,
+    color: DS.colors.inkSecondary,
+    textAlign: 'center',
+    lineHeight: 19,
+    marginBottom: 18,
   },
 });

@@ -3,12 +3,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 
 // Load Supabase URL and Anon Key from environment or fallback constants
-const supabaseUrl =
+export const supabaseUrl =
   process.env.EXPO_PUBLIC_SUPABASE_URL ||
   process.env.url ||
   'https://ozwazkkswwpowprireqt.supabase.co';
 
-const supabaseAnonKey =
+export const supabaseAnonKey =
   process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ||
   process.env.annon ||
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im96d2F6a2tzd3dwb3dwcmlyZXF0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTIzMjQ5MzksImV4cCI6MjEwNzkwMDkzOX0.27kRmA11zjHJLULke41B0FR-kdbOM1m9yQ8YV3rti-w';

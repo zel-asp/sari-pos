@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
+import { DS } from '@/constants/design-system';
 
 export interface BadgeProps {
   label: string;
@@ -8,62 +9,29 @@ export interface BadgeProps {
 }
 
 export function Badge({ label, variant = 'default', size = 'md' }: BadgeProps) {
-  const getContainerStyles = () => {
-    switch (variant) {
-      case 'success':
-        return 'bg-emerald-50 border-emerald-200';
-      case 'warning':
-        return 'bg-amber-50 border-amber-300';
-      case 'danger':
-        return 'bg-rose-50 border-rose-200';
-      case 'info':
-        return 'bg-sky-50 border-sky-200';
-      case 'default':
-      default:
-        return 'bg-zinc-100 border-zinc-200';
-    }
-  };
-
-  const getTextStyles = () => {
-    switch (variant) {
-      case 'success':
-        return 'text-emerald-800';
-      case 'warning':
-        return 'text-amber-800';
-      case 'danger':
-        return 'text-rose-700';
-      case 'info':
-        return 'text-sky-800';
-      case 'default':
-      default:
-        return 'text-zinc-700';
-    }
-  };
-
-  const getDotStyles = () => {
-    switch (variant) {
-      case 'success':
-        return 'bg-emerald-500';
-      case 'warning':
-        return 'bg-amber-500';
-      case 'danger':
-        return 'bg-rose-500';
-      case 'info':
-        return 'bg-sky-500';
-      case 'default':
-      default:
-        return 'bg-zinc-400';
-    }
-  };
-
-  const sizeStyles = size === 'sm' ? 'px-2 py-0.5' : 'px-2.5 py-1';
+  const palette =
+    variant === 'success'
+      ? { bg: DS.colors.primarySoft, text: DS.colors.primaryDark, dot: DS.colors.primary }
+      : variant === 'warning'
+        ? { bg: DS.colors.warningSoft, text: DS.colors.warningDark, dot: DS.colors.warning }
+        : variant === 'danger'
+          ? { bg: DS.colors.dangerSoft, text: DS.colors.danger, dot: DS.colors.danger }
+          : variant === 'info'
+            ? { bg: DS.colors.infoSoft, text: DS.colors.info, dot: DS.colors.info }
+            : { bg: DS.colors.surfaceSubtle, text: DS.colors.inkSecondary, dot: DS.colors.inkMuted };
 
   return (
     <View
-      className={`flex-row items-center gap-1.5 rounded-full border self-start ${getContainerStyles()} ${sizeStyles}`}
+      style={[
+        styles.badge,
+        size === 'sm' ? styles.sizeSm : styles.sizeMd,
+        { backgroundColor: palette.bg },
+      ]}
     >
-      <View className={`w-1.5 h-1.5 rounded-full ${getDotStyles()}`} />
-      <Text className={`font-bold text-xs ${getTextStyles()}`}>{label}</Text>
+      <View style={[styles.dot, { backgroundColor: palette.dot }]} />
+      <Text style={[styles.label, size === 'sm' && styles.labelSm, { color: palette.text }]}>
+        {label}
+      </Text>
     </View>
   );
 }
@@ -78,10 +46,40 @@ export function StockStatusBadge({
   unit?: string;
 }) {
   if (stock <= 0) {
-    return <Badge label="Out of Stock" variant="danger" size="sm" />;
+    return <Badge label="Out" variant="danger" size="sm" />;
   }
   if (stock <= minStock) {
-    return <Badge label={`Low Stock (${stock} ${unit || ''})`} variant="warning" size="sm" />;
+    return <Badge label={`Low · ${stock}`} variant="warning" size="sm" />;
   }
-  return <Badge label={`${stock} ${unit || 'in stock'}`} variant="success" size="sm" />;
+  return <Badge label={`${stock}${unit ? ` ${unit}` : ''}`} variant="default" size="sm" />;
 }
+
+const styles = StyleSheet.create({
+  badge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderRadius: DS.radius.full,
+    alignSelf: 'flex-start',
+  },
+  sizeSm: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  sizeMd: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  dot: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+  },
+  label: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  labelSm: {
+    fontSize: 11,
+  },
+});

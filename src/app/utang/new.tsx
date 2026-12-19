@@ -251,9 +251,10 @@ export default function NewUtangScreen() {
       <Stack.Screen
         options={{
           title: 'Record New Utang',
-          headerStyle: { backgroundColor: '#ffffff' },
-          headerTintColor: '#059669',
-          headerTitleStyle: { fontWeight: '900' },
+          headerStyle: { backgroundColor: '#FFFFFF' },
+          headerTintColor: '#111827',
+          headerTitleStyle: { fontWeight: '600', fontSize: 16, color: '#111827' },
+          headerShadowVisible: false,
         }}
       />
       <SafeAreaView style={styles.safeArea} edges={['left', 'right', 'bottom']}>
@@ -609,22 +610,25 @@ export default function NewUtangScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#f8fafc',
+    backgroundColor: '#F8F9FA',
   },
   container: {
     flex: 1,
   },
   content: {
     padding: 16,
-    paddingBottom: 60,
+    paddingBottom: 48,
+    maxWidth: 720,
+    width: '100%',
+    alignSelf: 'center',
   },
   sectionCard: {
-    backgroundColor: '#ffffff',
-    borderRadius: 16,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
     padding: 16,
-    marginBottom: 16,
+    marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: '#E5E7EB',
   },
   sectionHeader: {
     flexDirection: 'row',
@@ -652,9 +656,9 @@ const styles = StyleSheet.create({
   },
   modeToggleRow: {
     flexDirection: 'row',
-    backgroundColor: '#f1f5f9',
+    backgroundColor: '#F3F4F6',
     borderRadius: 10,
-    padding: 4,
+    padding: 3,
     marginBottom: 14,
   },
   modeBtn: {
@@ -666,15 +670,16 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   modeBtnActive: {
-    backgroundColor: '#059669',
+    backgroundColor: '#111827',
   },
   modeBtnText: {
     fontSize: 13,
-    fontWeight: '700',
-    color: '#64748b',
+    fontWeight: '500',
+    color: '#6B7280',
   },
   modeBtnTextActive: {
-    color: '#ffffff',
+    color: '#FFFFFF',
+    fontWeight: '600',
   },
   formGroup: {
     marginTop: 2,
@@ -686,14 +691,12 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   textInput: {
-    backgroundColor: '#f8fafc',
-    borderWidth: 1,
-    borderColor: '#cbd5e1',
+    backgroundColor: '#F3F4F6',
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 14,
-    color: '#0f172a',
+    color: '#111827',
   },
   hintText: {
     fontSize: 11,
