@@ -51,10 +51,7 @@ export async function parseReceiptsWithGemini(
     );
   }
 
-  const model =
-    process.env.EXPO_PUBLIC_GEMINI_MODEL ||
-    process.env.GEMINI_SUPPLYCHAIN_MODEL ||
-    "gemini-3.5-flash-lite";
+  const model = process.env.EXPO_PUBLIC_GEMINI_MODEL || "gemini-3.5-flash-lite";
 
   const prompt = `You are an expert grocery and sari-sari store receipt OCR reader.
 Carefully examine the provided receipt image(s) (note: images may be angled, rotated, or multiple pages of a receipt).
@@ -133,10 +130,10 @@ Return ONLY a valid JSON object with this exact schema:
     rawJsonText = await callModel(model);
   } catch (err) {
     console.warn(
-      `[Gemini] Error with ${model}, falling back to gemini-3.8-flash:`,
+      `[Gemini] Error with ${model}, falling back to gemini-3.5-flash-lite:`,
       err,
     );
-    rawJsonText = await callModel("gemini-3.8-flash");
+    rawJsonText = await callModel("gemini-3.5-flash-lite");
   }
 
   // Parse JSON
@@ -185,4 +182,3 @@ export async function parseReceiptWithGemini(
 ): Promise<ReceiptScanResult> {
   return parseReceiptsWithGemini([{ base64: base64Image, mimeType }]);
 }
-

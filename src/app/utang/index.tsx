@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
+  ActivityIndicator,
   View,
   Text,
   ScrollView,
@@ -13,6 +14,7 @@ import { FontAwesome5 } from '@expo/vector-icons';
 import { CustomerRepository } from '@/database/repositories/customer-repository';
 import { supabase } from '@/lib/supabase';
 import { AppButton } from '@/components/ui/app-button';
+import { FilterChips } from '@/components/ui/filter-chips';
 import { AppLayout } from '@/components/navigation/app-layout';
 import { Pagination } from '@/components/ui/pagination';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -26,7 +28,9 @@ const PAGE_SIZE = 15;
 export default function UtangListScreen() {
   const { syncVersion } = useOffline();
   const [loading, setLoading] = useState(true);
+  const [filtering, setFiltering] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const hasLoadedOnceRef = useRef(false);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterTab, setFilterTab] = useState<'all' | 'balance' | 'paid'>('all');
@@ -58,6 +62,9 @@ export default function UtangListScreen() {
 
   useEffect(() => {
     let active = true;
+    if (hasLoadedOnceRef.current) {
+      setFiltering(true);
+    }
     CustomerRepository.getAll({
       search: searchQuery,
       hasBalanceOnly: filterTab === 'balance',
@@ -65,15 +72,19 @@ export default function UtangListScreen() {
     })
       .then((data) => {
         if (!active) return;
+        hasLoadedOnceRef.current = true;
         setCustomers(
           filterTab === 'paid' ? data.filter((c) => c.outstanding_balance === 0) : data,
         );
         setLoading(false);
+        setFiltering(false);
       })
       .catch((err) => {
         if (active) {
+          hasLoadedOnceRef.current = true;
           console.error('[UtangList] Failed to load customers:', err);
           setLoading(false);
+          setFiltering(false);
         }
       });
     return () => {
@@ -166,31 +177,20 @@ export default function UtangListScreen() {
                 )}
               </View>
 
-              <View style={styles.tabRow}>
-                {(
-                  [
-                    { id: 'all', label: 'All' },
-                    { id: 'balance', label: 'Unpaid' },
-                    { id: 'paid', label: 'Paid' },
-                  ] as const
-                ).map((tab) => {
-                  const active = filterTab === tab.id;
-                  return (
-                    <Pressable
-                      key={tab.id}
-                      onPress={() => {
-                        setFilterTab(tab.id);
-                        setPage(1);
-                      }}
-                      style={[styles.tabBtn, active && styles.tabBtnActive]}
-                    >
-                      <Text style={[styles.tabBtnText, active && styles.tabBtnTextActive]}>
-                        {tab.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+              <FilterChips<'all' | 'balance' | 'paid'>
+                options={[
+                  { value: 'all', label: 'All' },
+                  { value: 'balance', label: 'Unpaid' },
+                  { value: 'paid', label: 'Paid' },
+                ]}
+                value={filterTab}
+                onChange={(next) => {
+                  setFilterTab(next);
+                  setPage(1);
+                }}
+                maxVisible={3}
+                loading={filtering}
+              />
             </View>
           </View>
 
@@ -231,8 +231,14 @@ export default function UtangListScreen() {
               </View>
 
               {/* List */}
-              {loading ? (
+              {loading || filtering ? (
                 <View style={styles.listCard}>
+                  {filtering && !loading ? (
+                    <View style={styles.filteringBanner}>
+                      <ActivityIndicator size="small" color={DS.colors.inkSecondary} />
+                      <Text style={styles.filteringText}>Filtering customers...</Text>
+                    </View>
+                  ) : null}
                   {[1, 2, 3, 4].map((i, idx) => (
                     <View
                       key={i}
@@ -410,7 +416,9 @@ const styles = StyleSheet.create({
     backgroundColor: DS.colors.surfaceSubtle,
   },
   tabBtnActive: {
-    backgroundColor: DS.colors.dark,
+    backgroundColor: DS.colors.activeSurface,
+    borderWidth: 1,
+    borderColor: '#9CA3AF',
   },
   tabBtnText: {
     fontSize: 12,
@@ -418,8 +426,22 @@ const styles = StyleSheet.create({
     color: DS.colors.inkSecondary,
   },
   tabBtnTextActive: {
-    color: '#FFFFFF',
+    color: DS.colors.ink,
     fontWeight: '600',
+  },
+  filteringBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: DS.colors.divider,
+  },
+  filteringText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: DS.colors.inkSecondary,
   },
   container: {
     flex: 1,

@@ -170,7 +170,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   pageNumberBtnActive: {
-    backgroundColor: DS.colors.dark,
+    backgroundColor: DS.colors.activeSurface,
+    borderWidth: 1,
+    borderColor: DS.colors.activeBorder,
   },
   pageNumberText: {
     fontSize: 12,
@@ -178,7 +180,7 @@ const styles = StyleSheet.create({
     color: DS.colors.inkSecondary,
   },
   pageNumberTextActive: {
-    color: '#FFFFFF',
+    color: DS.colors.ink,
     fontWeight: '600',
   },
   ellipsisText: {

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -18,17 +18,22 @@ import { FontAwesome5, FontAwesome, Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useToast } from '@/components/ui/toast';
 import { AppButton } from '@/components/ui/app-button';
+import { CornerRibbon } from '@/components/ui/corner-ribbon';
+import { FilterChips } from '@/components/ui/filter-chips';
 import { BarcodeScannerModal } from '@/components/camera/barcode-scanner-modal';
 import { ReceiptReviewModal } from '@/components/receipt/receipt-review-modal';
 import { ProductRepository } from '@/database/repositories/product-repository';
-import { pesosToCentavos } from '@/utils/currency';
-import { type UnitOfMeasurement } from '@/types/database';
+import { formatPHP, pesosToCentavos } from '@/utils/currency';
+import { type Product, type UnitOfMeasurement } from '@/types/database';
 import {
-  parseReceiptWithGemini,
   parseReceiptsWithGemini,
   type ReceiptScanResult,
   type ScannedReceiptItem,
 } from '@/lib/gemini';
+
+function normalizeProductName(value: string): string {
+  return value.trim().toLowerCase().replace(/\s+/g, ' ');
+}
 
 export interface QueuedImage {
   id: string;
@@ -78,9 +83,76 @@ export default function NewProductScreen() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showScanner, setShowScanner] = useState(false);
 
-  // Duplicate prevention states
-  const [nameError, setNameError] = useState<string | null>(null);
+  // Duplicate / restock matching states
+  const [existingProducts, setExistingProducts] = useState<Product[]>([]);
+  const [showNameSuggestions, setShowNameSuggestions] = useState(false);
   const [barcodeError, setBarcodeError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    ProductRepository.getAll({ status: 'active' })
+      .then((list) => {
+        if (active) setExistingProducts(list);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const matchedProduct = useMemo<Product | null>(() => {
+    const trimmedCode = barcode.trim();
+    if (trimmedCode) {
+      const byBarcode = existingProducts.find((p) => (p.barcode || '').trim() === trimmedCode);
+      if (byBarcode) return byBarcode;
+    }
+    const normName = normalizeProductName(name);
+    if (!normName) return null;
+    return existingProducts.find((p) => normalizeProductName(p.name) === normName) ?? null;
+  }, [existingProducts, name, barcode]);
+
+  const nameSuggestions = useMemo<Product[]>(() => {
+    const norm = normalizeProductName(name);
+    if (!norm) return [];
+    return existingProducts
+      .filter((p) => normalizeProductName(p.name).includes(norm))
+      .sort((a, b) => {
+        const aStarts = normalizeProductName(a.name).startsWith(norm) ? 0 : 1;
+        const bStarts = normalizeProductName(b.name).startsWith(norm) ? 0 : 1;
+        if (aStarts !== bStarts) return aStarts - bStarts;
+        return a.name.localeCompare(b.name);
+      })
+      .slice(0, 5);
+  }, [existingProducts, name]);
+
+  const applyExistingProduct = (product: Product, preserveQtyAndPrices = false) => {
+    setName(product.name);
+    if (product.barcode && !barcode.trim()) {
+      setBarcode(product.barcode);
+    } else if (product.barcode) {
+      setBarcode(product.barcode);
+    }
+    if (COMMON_CATEGORIES.includes(product.category)) {
+      setCategory(product.category);
+      setCustomCategory('');
+    } else {
+      setCategory('Other');
+      setCustomCategory(product.category);
+    }
+    if (COMMON_UNITS.includes(product.unit as UnitOfMeasurement)) {
+      setUnit(product.unit as UnitOfMeasurement);
+    }
+    if (!preserveQtyAndPrices) {
+      setCostPriceStr(product.cost_price > 0 ? (product.cost_price / 100).toFixed(2) : '');
+      setSellingPriceStr(product.selling_price > 0 ? (product.selling_price / 100).toFixed(2) : '');
+      if (parseFloat(stockStr || '0') <= 0) {
+        setStockStr('1');
+      }
+    }
+    setMinStockStr(String(product.minimum_stock ?? 5));
+    setBarcodeError(null);
+    setShowNameSuggestions(false);
+  };
 
   // Receipt Scanner states
   const [isScanningReceipt, setIsScanningReceipt] = useState(false);
@@ -89,39 +161,21 @@ export default function NewProductScreen() {
   const [imageQueue, setImageQueue] = useState<QueuedImage[]>([]);
   const [activeScannedItemId, setActiveScannedItemId] = useState<string | null>(null);
 
-  const checkNameDuplicate = async (val: string) => {
-    const trimmed = val.trim();
-    if (!trimmed) {
-      setNameError(null);
-      return;
-    }
-    try {
-      const isDup = await ProductRepository.isNameDuplicate(trimmed);
-      if (isDup) {
-        setNameError(`"${trimmed}" is already in your database. Avoid creating duplicates.`);
-      } else {
-        setNameError(null);
-      }
-    } catch {
-      // ignore check error
-    }
-  };
-
-  const checkBarcodeDuplicate = async (val: string) => {
+  const checkBarcodeDuplicate = (val: string) => {
     const trimmed = val.trim();
     if (!trimmed) {
       setBarcodeError(null);
       return;
     }
-    try {
-      const isDup = await ProductRepository.isBarcodeDuplicate(trimmed);
-      if (isDup) {
-        setBarcodeError(`Barcode "${trimmed}" already belongs to an existing product.`);
+    const existing = existingProducts.find((p) => (p.barcode || '').trim() === trimmed);
+    if (existing) {
+      if (matchedProduct && existing.id !== matchedProduct.id) {
+        setBarcodeError(`Barcode "${trimmed}" already belongs to "${existing.name}".`);
       } else {
         setBarcodeError(null);
       }
-    } catch {
-      // ignore check error
+    } else {
+      setBarcodeError(null);
     }
   };
 
@@ -290,7 +344,11 @@ export default function NewProductScreen() {
     if (COMMON_UNITS.includes(item.unit as UnitOfMeasurement)) {
       setUnit(item.unit as UnitOfMeasurement);
     }
-    setNameError(null);
+    if (item.barcode) {
+      setBarcode(item.barcode);
+    }
+    setShowNameSuggestions(false);
+    setBarcodeError(null);
   };
 
   const handleSave = async () => {
@@ -329,21 +387,13 @@ export default function NewProductScreen() {
       toast.warning('Price Margin Notice', `Selling price (₱${sellingNum.toFixed(2)}) is less than cost (₱${costNum.toFixed(2)}). Saving item...`);
     }
 
-    // Check for duplicate name in database
-    const isDupName = await ProductRepository.isNameDuplicate(trimmedName);
-    if (isDupName) {
-      setNameError(`A product named "${trimmedName}" already exists.`);
-      toast.error('Duplicate Product', `A product with the name "${trimmedName}" already exists in your inventory.`);
-      return;
-    }
-
-    // Check for duplicate barcode if barcode is entered
+    // Check if barcode conflicts with a DIFFERENT product
     const trimmedBarcode = barcode.trim();
     if (trimmedBarcode) {
-      const isDupBarcode = await ProductRepository.isBarcodeDuplicate(trimmedBarcode);
-      if (isDupBarcode) {
-        setBarcodeError(`Barcode "${trimmedBarcode}" is already assigned to another product.`);
-        toast.error('Duplicate Barcode', `Barcode "${trimmedBarcode}" already belongs to an existing product.`);
+      const byBarcode = existingProducts.find((p) => (p.barcode || '').trim() === trimmedBarcode);
+      if (byBarcode && (!matchedProduct || byBarcode.id !== matchedProduct.id)) {
+        setBarcodeError(`Barcode "${trimmedBarcode}" is already assigned to "${byBarcode.name}".`);
+        toast.error('Duplicate Barcode', `Barcode "${trimmedBarcode}" already belongs to "${byBarcode.name}".`);
         return;
       }
     }
@@ -359,17 +409,44 @@ export default function NewProductScreen() {
       const sellingCentavos = pesosToCentavos(parseFloat(sellingPriceStr || '0'));
       const stock = parseFloat(stockStr || '0');
       const minStock = parseFloat(minStockStr || '5');
+      const isRestock = matchedProduct !== null;
 
-      await ProductRepository.create({
-        name: name.trim(),
-        barcode: barcode.trim() || null,
-        category: selectedCategory,
-        cost_price: costCentavos,
-        selling_price: sellingCentavos,
-        stock_quantity: stock,
-        unit,
-        minimum_stock: minStock,
-      });
+      if (matchedProduct) {
+        await ProductRepository.update(matchedProduct.id, {
+          category: selectedCategory,
+          cost_price: costCentavos,
+          selling_price: sellingCentavos,
+          unit,
+          minimum_stock: minStock,
+          ...(barcode.trim() ? { barcode: barcode.trim() } : {}),
+        });
+        if (stock >= 1) {
+          await ProductRepository.adjustStock(matchedProduct.id, {
+            quantityDelta: stock,
+            reason:
+              activeScannedItemId && receiptScanResult?.storeName
+                ? `Restock from receipt (${receiptScanResult.storeName})`
+                : 'Restock from Add Product form',
+            movementType: 'restock',
+            referenceType: 'manual',
+          });
+        }
+      } else {
+        await ProductRepository.create({
+          name: name.trim(),
+          barcode: barcode.trim() || null,
+          category: selectedCategory,
+          cost_price: costCentavos,
+          selling_price: sellingCentavos,
+          stock_quantity: stock,
+          unit,
+          minimum_stock: minStock,
+        });
+      }
+
+      ProductRepository.getAll({ status: 'active' })
+        .then((list) => setExistingProducts(list))
+        .catch(() => {});
 
       // Handle batch receipt items if currently active
       if (receiptScanResult && receiptScanResult.items && receiptScanResult.items.length > 0) {
@@ -387,12 +464,12 @@ export default function NewProductScreen() {
           setCategory('General');
           setCustomCategory('');
           setActiveScannedItemId(null);
-          setNameError(null);
+          setShowNameSuggestions(false);
           setBarcodeError(null);
 
           toast.success(
-            'Product Saved!',
-            `"${name.trim()}" saved. ${remaining.length} item${remaining.length === 1 ? '' : 's'} remaining in receipt batch.`
+            isRestock ? 'Product Restocked!' : 'Product Saved!',
+            `"${name.trim()}" ${isRestock ? 'updated' : 'saved'}. ${remaining.length} item${remaining.length === 1 ? '' : 's'} remaining in receipt batch.`
           );
 
           // Return to receipt review modal so user can proceed with next item
@@ -403,7 +480,7 @@ export default function NewProductScreen() {
         } else {
           setReceiptScanResult(null);
           setActiveScannedItemId(null);
-          toast.success('Batch Complete!', `All items from the receipt have been added to your inventory.`);
+          toast.success('Batch Complete!', `All items from the receipt have been saved to your inventory.`);
           setTimeout(() => {
             if (router.canGoBack()) {
               router.back();
@@ -415,7 +492,14 @@ export default function NewProductScreen() {
         }
       }
 
-      toast.success('Product Added!', `"${name.trim()}" has been saved to your inventory.`);
+      toast.success(
+        isRestock ? (stock >= 1 ? 'Product Restocked!' : 'Product Updated!') : 'Product Added!',
+        isRestock
+          ? stock >= 1
+            ? `Added +${stock} to "${matchedProduct.name}".`
+            : `"${matchedProduct.name}" details updated.`
+          : `"${name.trim()}" has been saved to your inventory.`
+      );
       setTimeout(() => {
         if (router.canGoBack()) {
           router.back();
@@ -618,8 +702,16 @@ export default function NewProductScreen() {
             )}
           </View>
           {/* Card 1: Product Name */}
-          <View style={styles.card}>
-            <View style={styles.sectionHeader}>
+          <View style={[styles.card, { position: 'relative' }]}>
+            {name.trim().length > 0 || matchedProduct ? (
+              <CornerRibbon variant={matchedProduct ? 'restock' : 'new'} />
+            ) : null}
+            <View
+              style={[
+                styles.sectionHeader,
+                (name.trim().length > 0 || matchedProduct) && { paddingLeft: 42 },
+              ]}
+            >
               <FontAwesome5 name="box" size={13} color="#059669" />
               <Text style={styles.label}>
                 Product Name <Text style={styles.required}>*</Text>
@@ -627,20 +719,58 @@ export default function NewProductScreen() {
             </View>
             <TextInput
               value={name}
+              onFocus={() => setShowNameSuggestions(true)}
               onChangeText={(text) => {
                 setName(text);
-                if (nameError) setNameError(null);
+                setShowNameSuggestions(true);
               }}
-              onBlur={() => checkNameDuplicate(name)}
               placeholder="Enter product name"
               placeholderTextColor="#94a3b8"
-              style={[styles.input, nameError ? styles.inputError : null]}
+              style={[styles.input, matchedProduct ? styles.inputRestock : null]}
               autoFocus={!params.barcode}
             />
-            {nameError ? (
-              <View style={styles.duplicateWarningRow}>
-                <FontAwesome5 name="exclamation-circle" size={12} color="#dc2626" style={{ marginRight: 6 }} />
-                <Text style={styles.duplicateWarningText}>{nameError}</Text>
+
+            {matchedProduct ? (
+              <View style={styles.restockBannerRow}>
+                <FontAwesome5 name="sync-alt" size={11} color="#2563EB" style={{ marginRight: 7 }} />
+                <Text style={styles.restockBannerText}>
+                  In Inventory · Stock: {matchedProduct.stock_quantity} {matchedProduct.unit} →{' '}
+                  {matchedProduct.stock_quantity + Math.max(0, parseFloat(stockStr || '0') || 0)} after restock
+                </Text>
+              </View>
+            ) : null}
+
+            {showNameSuggestions && nameSuggestions.length > 0 && !(matchedProduct && nameSuggestions.length === 1 && nameSuggestions[0].id === matchedProduct.id) ? (
+              <View style={styles.suggestionsBox}>
+                <View style={styles.suggestionsHeader}>
+                  <Text style={styles.suggestionsTitle}>Matching in Inventory</Text>
+                  <Pressable onPress={() => setShowNameSuggestions(false)} hitSlop={8}>
+                    <Text style={styles.suggestionsHide}>Hide</Text>
+                  </Pressable>
+                </View>
+                {nameSuggestions.map((product, idx) => (
+                  <Pressable
+                    key={product.id}
+                    onPress={() => applyExistingProduct(product)}
+                    style={({ pressed }) => [
+                      styles.suggestionRow,
+                      idx < nameSuggestions.length - 1 && styles.suggestionDivider,
+                      pressed && { backgroundColor: '#F3F4F6' },
+                    ]}
+                  >
+                    <View style={{ flex: 1, marginRight: 8 }}>
+                      <Text style={styles.suggestionName} numberOfLines={1}>
+                        {product.name}
+                      </Text>
+                      <Text style={styles.suggestionMeta} numberOfLines={1}>
+                        {product.category} · Stock: {product.stock_quantity} {product.unit} · {formatPHP(product.selling_price)}
+                      </Text>
+                    </View>
+                    <View style={styles.suggestionPill}>
+                      <Text style={styles.suggestionPillText}>Restock</Text>
+                    </View>
+                  </Pressable>
+                ))}
               </View>
             ) : null}
           </View>
@@ -671,7 +801,7 @@ export default function NewProductScreen() {
                 onPress={() => setShowScanner(true)}
                 style={({ pressed }) => [styles.scanButton, pressed && { opacity: 0.85 }]}
               >
-                <FontAwesome5 name="camera" size={13} color="#ffffff" style={{ marginRight: 6 }} />
+                <FontAwesome5 name="camera" size={13} color="#111827" style={{ marginRight: 6 }} />
                 <Text style={styles.scanButtonText}>Scan</Text>
               </Pressable>
             </View>
@@ -702,42 +832,16 @@ export default function NewProductScreen() {
               <FontAwesome5 name="tag" size={13} color="#059669" />
               <Text style={styles.label}>Category</Text>
             </View>
-            <View style={styles.pillsContainer}>
-              {COMMON_CATEGORIES.map((cat) => {
-                const isSelected = category === cat;
-                return (
-                  <Pressable
-                    key={cat}
-                    onPress={() => setCategory(cat)}
-                    style={[styles.pill, isSelected && styles.pillSelected]}
-                  >
-                    <Text style={[styles.pillText, isSelected && styles.pillTextSelected]}>
-                      {cat}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-              <Pressable
-                onPress={() => setCategory('Other')}
-                style={[styles.pill, category === 'Other' && styles.pillSelected]}
-              >
-                <View style={styles.pillIconRow}>
-                  <FontAwesome5
-                    name="plus"
-                    size={10}
-                    color={category === 'Other' ? '#ffffff' : '#059669'}
-                  />
-                  <Text
-                    style={[
-                      styles.pillText,
-                      category === 'Other' && styles.pillTextSelected,
-                    ]}
-                  >
-                    Custom
-                  </Text>
-                </View>
-              </Pressable>
-            </View>
+            <FilterChips
+              options={[
+                ...COMMON_CATEGORIES.map((cat) => ({ value: cat, label: cat })),
+                { value: 'Other', label: '+ Custom' },
+              ]}
+              value={category}
+              onChange={(cat) => setCategory(cat)}
+              maxVisible={3}
+              modalTitle="Select Category"
+            />
 
             {category === 'Other' && (
               <TextInput
@@ -796,12 +900,16 @@ export default function NewProductScreen() {
           <View style={styles.card}>
             <View style={styles.sectionHeader}>
               <FontAwesome5 name="boxes" size={13} color="#059669" />
-              <Text style={styles.label}>Initial Stock & Unit</Text>
+              <Text style={styles.label}>
+                {matchedProduct ? 'Restock Quantity & Unit' : 'Initial Stock & Unit'}
+              </Text>
             </View>
 
             <View style={styles.columns}>
               <View style={styles.column}>
-                <Text style={styles.subLabel}>Initial Stock</Text>
+                <Text style={styles.subLabel}>
+                  {matchedProduct ? 'Add Stock (Restock)' : 'Initial Stock'}
+                </Text>
                 <TextInput
                   value={stockStr}
                   onChangeText={setStockStr}
@@ -828,30 +936,21 @@ export default function NewProductScreen() {
             <Text style={[styles.subLabel, { marginTop: 12, marginBottom: 8 }]}>
               Unit of Measurement
             </Text>
-            <View style={styles.pillsContainer}>
-              {COMMON_UNITS.map((u) => {
-                const isSelected = unit === u;
-                return (
-                  <Pressable
-                    key={u}
-                    onPress={() => setUnit(u)}
-                    style={[styles.pill, isSelected && styles.pillSelected]}
-                  >
-                    <Text style={[styles.pillText, isSelected && styles.pillTextSelected]}>
-                      {u}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+            <FilterChips<UnitOfMeasurement>
+              options={COMMON_UNITS.map((u) => ({ value: u, label: u }))}
+              value={unit}
+              onChange={(u) => setUnit(u)}
+              maxVisible={3}
+              modalTitle="Select Unit"
+            />
           </View>
 
           {/* Save Button with Loading Spinner & Toast Feedback */}
           <AppButton
             onPress={handleSave}
-            title="Save Product to Inventory"
+            title={matchedProduct ? 'Update & Restock Product' : 'Save Product to Inventory'}
             loading={isSubmitting}
-            loadingText="Saving Product to Inventory..."
+            loadingText={matchedProduct ? 'Updating Product...' : 'Saving Product to Inventory...'}
             icon={<FontAwesome5 name="check" size={14} color="#ffffff" />}
             size="lg"
             style={{ marginTop: 8 }}
@@ -865,8 +964,16 @@ export default function NewProductScreen() {
         onClose={() => setShowScanner(false)}
         onScan={(scannedCode, type) => {
           setBarcode(scannedCode);
-          toast.success('Code Scanned!', `${scannedCode} (${type.toUpperCase()})`);
-          checkBarcodeDuplicate(scannedCode);
+          const existing = existingProducts.find(
+            (p) => (p.barcode || '').trim() === scannedCode.trim(),
+          );
+          if (existing) {
+            applyExistingProduct(existing);
+            toast.info('Existing Product Found', `Loaded "${existing.name}" to restock.`);
+          } else {
+            toast.success('Code Scanned!', `${scannedCode} (${type.toUpperCase()})`);
+            checkBarcodeDuplicate(scannedCode);
+          }
         }}
         title="Scan Barcode / QR Code"
       />
@@ -894,14 +1001,18 @@ export default function NewProductScreen() {
         onClose={() => setShowReceiptReview(false)}
         scanResult={receiptScanResult}
         activeItemId={activeScannedItemId}
+        existingProducts={existingProducts}
         onApplySingleItem={handleApplySingleItem}
         onUpdateItems={(updated) => {
           setReceiptScanResult((prev) => (prev ? { ...prev, items: updated } : null));
         }}
-        onBatchSaved={(count) => {
+        onBatchSaved={({ created, restocked }) => {
           setReceiptScanResult(null);
           setActiveScannedItemId(null);
-          toast.success('Inventory Updated', `${count} items added to inventory.`);
+          const parts: string[] = [];
+          if (created > 0) parts.push(`${created} new`);
+          if (restocked > 0) parts.push(`${restocked} restocked`);
+          toast.success('Inventory Updated', `Saved: ${parts.join(', ')}.`);
           setTimeout(() => {
             if (router.canGoBack()) {
               router.back();
@@ -1046,6 +1157,91 @@ const styles = StyleSheet.create({
     borderColor: '#DC2626',
     backgroundColor: '#FEF2F2',
   },
+  inputRestock: {
+    borderColor: '#2563EB',
+    backgroundColor: '#EFF6FF',
+  },
+  restockBannerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+    marginTop: 8,
+  },
+  restockBannerText: {
+    fontSize: 12,
+    color: '#1D4ED8',
+    fontWeight: '600',
+    flex: 1,
+  },
+  suggestionsBox: {
+    marginTop: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    backgroundColor: '#FFFFFF',
+    overflow: 'hidden',
+  },
+  suggestionsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    backgroundColor: '#F9FAFB',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E5E7EB',
+  },
+  suggestionsTitle: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#6B7280',
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  suggestionsHide: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#6B7280',
+  },
+  suggestionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+  },
+  suggestionDivider: {
+    borderBottomWidth: 1,
+    borderBottomColor: '#F3F4F6',
+  },
+  suggestionName: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#111827',
+  },
+  suggestionMeta: {
+    fontSize: 11,
+    color: '#6B7280',
+    marginTop: 1,
+  },
+  suggestionPill: {
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  suggestionPillText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#2563EB',
+  },
   duplicateWarningRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1090,7 +1286,9 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
   },
   pillSelected: {
-    backgroundColor: '#111827',
+    backgroundColor: '#E5E7EB',
+    borderWidth: 1,
+    borderColor: '#9CA3AF',
   },
   pillText: {
     fontSize: 12,
@@ -1098,7 +1296,7 @@ const styles = StyleSheet.create({
     color: '#6B7280',
   },
   pillTextSelected: {
-    color: '#FFFFFF',
+    color: '#111827',
     fontWeight: '600',
   },
   pillIconRow: {
@@ -1135,13 +1333,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#111827',
+    backgroundColor: '#E5E7EB',
+    borderWidth: 1,
+    borderColor: '#D1D5DB',
     borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 11,
   },
   scanButtonText: {
-    color: '#FFFFFF',
+    color: '#111827',
     fontSize: 13,
     fontWeight: '600',
   },

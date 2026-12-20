@@ -37,6 +37,7 @@ interface OfflineContextValue {
   pendingActions: OfflineAction[];
   pendingCount: number;
   isSyncing: boolean;
+  isCheckingConnection: boolean;
   syncVersion: number;
   openSyncModal: () => void;
   checkConnectivity: () => Promise<boolean>;
@@ -91,6 +92,7 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
   const [pendingActions, setPendingActions] = useState<OfflineAction[]>([]);
   const [syncModalVisible, setSyncModalVisible] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [isCheckingConnection, setIsCheckingConnection] = useState(false);
   const [syncProgress, setSyncProgress] = useState<SyncProgress | null>(null);
   const [syncVersion, setSyncVersion] = useState(0);
 
@@ -142,7 +144,11 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
             setSyncModalVisible(true);
           } else {
             toastRef.current.success('Back online', 'Connected to Supabase.');
-            warmOfflineCaches().catch(() => {});
+            warmOfflineCaches()
+              .catch(() => {})
+              .finally(() => {
+                if (active) setSyncVersion((v) => v + 1);
+              });
           }
         });
       }
@@ -220,12 +226,32 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
   }, [refreshQueue]);
 
   const checkConnectivity = useCallback(async () => {
-    const ok = await NetworkMonitor.checkConnectivity();
-    if (!ok) {
-      toastRef.current.warning('Still offline', 'Unable to reach Supabase.');
+    setIsCheckingConnection(true);
+    try {
+      const ok = await NetworkMonitor.checkConnectivity();
+      if (!ok) {
+        setIsOnline(false);
+        prevOnlineRef.current = false;
+        toastRef.current.warning('Still offline', 'Unable to reach Supabase.');
+        return false;
+      }
+
+      setIsOnline(true);
+      prevOnlineRef.current = true;
+      const queue = await refreshQueue();
+      await warmOfflineCaches().catch(() => {});
+      setSyncVersion((v) => v + 1);
+
+      if (queue.length > 0) {
+        setSyncModalVisible(true);
+      } else {
+        toastRef.current.success('Connected & Refreshed', 'Data updated from Supabase.');
+      }
+      return true;
+    } finally {
+      setIsCheckingConnection(false);
     }
-    return ok;
-  }, []);
+  }, [refreshQueue]);
 
   return (
     <OfflineContext.Provider
@@ -234,6 +260,7 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
         pendingActions,
         pendingCount: pendingActions.length,
         isSyncing,
+        isCheckingConnection,
         syncVersion,
         openSyncModal,
         checkConnectivity,

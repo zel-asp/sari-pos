@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
+  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -9,9 +11,10 @@ import {
   View,
 } from 'react-native';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { FontAwesome5 } from '@expo/vector-icons';
+import { FontAwesome, FontAwesome5 } from '@expo/vector-icons';
 import { AppLayout } from '@/components/navigation/app-layout';
 import { AppButton } from '@/components/ui/app-button';
+import { FilterChips, type FilterChipOption } from '@/components/ui/filter-chips';
 import { Pagination } from '@/components/ui/pagination';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useOffline } from '@/components/offline/offline-provider';
@@ -32,6 +35,21 @@ import { formatPHP } from '@/utils/currency';
 
 const PAGE_SIZE = 15;
 
+const TIME_FILTER_OPTIONS: FilterChipOption<'all' | 'today' | 'week' | 'month'>[] = [
+  { value: 'all', label: 'All Time' },
+  { value: 'today', label: 'Today' },
+  { value: 'week', label: '7 Days' },
+  { value: 'month', label: 'Month' },
+];
+
+const ACTION_TYPE_OPTIONS: FilterChipOption<'all' | WalletTransactionType>[] = [
+  { value: 'all', label: 'All Actions' },
+  { value: 'sale', label: 'POS Sale' },
+  { value: 'add', label: 'Add' },
+  { value: 'deduct', label: 'Deduct' },
+  { value: 'edit', label: 'Edit' },
+];
+
 export default function CashHistoryScreen() {
   const { walletId } = useLocalSearchParams<{ walletId?: string }>();
   const parsedWalletId = walletId ? parseInt(walletId, 10) : NaN;
@@ -48,10 +66,12 @@ export default function CashHistoryScreen() {
 function CashHistoryContent({ initialWalletId }: { initialWalletId: number | null }) {
   const { syncVersion } = useOffline();
   const [loading, setLoading] = useState(true);
+  const [filtering, setFiltering] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [missingTable, setMissingTable] = useState(false);
   const [wallets, setWallets] = useState<Wallet[]>([]);
   const [transactions, setTransactions] = useState<WalletTransactionWithWallet[]>([]);
+  const [selectedTx, setSelectedTx] = useState<WalletTransactionWithWallet | null>(null);
 
   const [selectedWalletId, setSelectedWalletId] = useState<number | null>(initialWalletId);
   const [directionTab, setDirectionTab] = useState<'all' | 'in' | 'out'>('all');
@@ -59,6 +79,7 @@ function CashHistoryContent({ initialWalletId }: { initialWalletId: number | nul
   const [timeFilter, setTimeFilter] = useState<'all' | 'today' | 'week' | 'month'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(1);
+  const hasLoadedOnceRef = useRef(false);
 
   const loadData = useCallback(
     async (mode: 'refresh' | 'silent' = 'silent') => {
@@ -94,6 +115,9 @@ function CashHistoryContent({ initialWalletId }: { initialWalletId: number | nul
 
   useEffect(() => {
     let active = true;
+    if (hasLoadedOnceRef.current) {
+      setFiltering(true);
+    }
     const filter: WalletTransactionFilter = {
       walletId: selectedWalletId,
       direction: directionTab,
@@ -107,19 +131,23 @@ function CashHistoryContent({ initialWalletId }: { initialWalletId: number | nul
     ])
       .then(([walletList, txList]) => {
         if (!active) return;
+        hasLoadedOnceRef.current = true;
         setWallets(walletList);
         setTransactions(txList);
         setMissingTable(false);
         setLoading(false);
+        setFiltering(false);
       })
       .catch((err) => {
         if (!active) return;
+        hasLoadedOnceRef.current = true;
         if (isMissingWalletTableError(err)) {
           setMissingTable(true);
         } else {
           console.error('[CashHistory] Error loading history:', err);
         }
         setLoading(false);
+        setFiltering(false);
       });
     return () => {
       active = false;
@@ -178,6 +206,23 @@ function CashHistoryContent({ initialWalletId }: { initialWalletId: number | nul
         minute: '2-digit',
       });
       return `${datePart} ${timePart}`;
+    } catch {
+      return dateStr;
+    }
+  };
+
+  const formatFullDateTime = (dateStr: string) => {
+    try {
+      const d = new Date(dateStr);
+      if (isNaN(d.getTime())) return dateStr;
+      return d.toLocaleString(undefined, {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      });
     } catch {
       return dateStr;
     }
@@ -351,98 +396,67 @@ function CashHistoryContent({ initialWalletId }: { initialWalletId: number | nul
                   )}
                 </View>
 
-                {/* Horizontal Filter Pills */}
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  style={styles.pillsScroll}
-                  contentContainerStyle={styles.pillsContent}
-                >
-                  {selectedWallet && (
-                    <>
-                      <Pressable
-                        onPress={() => {
-                          setSelectedWalletId(null);
-                          setPage(1);
-                        }}
-                        style={[styles.filterPill, styles.filterPillActive, { flexDirection: 'row', alignItems: 'center', gap: 6 }]}
-                      >
-                        <Text style={[styles.filterPillText, styles.filterPillTextActive]}>
-                          {selectedWallet.name}
-                        </Text>
-                        <FontAwesome5 name="times" size={10} color="#FFFFFF" />
-                      </Pressable>
-                      <View style={styles.pillDivider} />
-                    </>
-                  )}
-
-                  {(
-                    [
-                      { id: 'all', label: 'All Time' },
-                      { id: 'today', label: 'Today' },
-                      { id: 'week', label: '7 Days' },
-                      { id: 'month', label: 'Month' },
-                    ] as const
-                  ).map((p) => {
-                    const active = timeFilter === p.id;
-                    return (
-                      <Pressable
-                        key={p.id}
-                        onPress={() => {
-                          setTimeFilter(p.id);
-                          setPage(1);
-                        }}
-                        style={[styles.filterPill, active && styles.filterPillActive]}
-                      >
-                        <Text
-                          style={[
-                            styles.filterPillText,
-                            active && styles.filterPillTextActive,
+                {/* Single-Row Filter Bar + More Modal */}
+                <View style={styles.filtersBlock}>
+                  <FilterChips
+                    options={TIME_FILTER_OPTIONS}
+                    value={timeFilter}
+                    onChange={(next) => {
+                      setTimeFilter(next);
+                      setPage(1);
+                    }}
+                    maxVisible={3}
+                    modalTitle="Filters"
+                    primarySectionTitle="Time Period"
+                    leading={
+                      selectedWallet ? (
+                        <Pressable
+                          onPress={() => {
+                            setSelectedWalletId(null);
+                            setPage(1);
+                          }}
+                          style={({ pressed }) => [
+                            styles.selectedWalletChip,
+                            pressed && { opacity: 0.75 },
                           ]}
                         >
-                          {p.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-
-                  <View style={styles.pillDivider} />
-
-                  {(
-                    [
-                      { id: 'all', label: 'All Actions' },
-                      { id: 'sale', label: 'POS Sale' },
-                      { id: 'add', label: 'Add' },
-                      { id: 'deduct', label: 'Deduct' },
-                      { id: 'edit', label: 'Edit' },
-                    ] as const
-                  ).map((t) => {
-                    const active = selectedType === t.id;
-                    return (
-                      <Pressable
-                        key={t.id}
-                        onPress={() => {
-                          setSelectedType(t.id);
+                          <Text style={styles.selectedWalletText} numberOfLines={1}>
+                            {selectedWallet.name}
+                          </Text>
+                          <FontAwesome5 name="times" size={10} color={DS.colors.ink} />
+                        </Pressable>
+                      ) : null
+                    }
+                    extraSections={[
+                      {
+                        title: 'Action Type',
+                        options: ACTION_TYPE_OPTIONS,
+                        value: selectedType,
+                        onChange: (next) => {
+                          setSelectedType(next as 'all' | WalletTransactionType);
                           setPage(1);
-                        }}
-                        style={[styles.filterPill, active && styles.filterPillActive]}
-                      >
-                        <Text
-                          style={[
-                            styles.filterPillText,
-                            active && styles.filterPillTextActive,
-                          ]}
-                        >
-                          {t.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </ScrollView>
+                        },
+                        defaultValue: 'all',
+                      },
+                    ]}
+                    onReset={() => {
+                      setTimeFilter('all');
+                      setSelectedType('all');
+                      setPage(1);
+                    }}
+                    loading={filtering}
+                  />
+                </View>
 
                 {/* List */}
-                {loading ? (
+                {loading || filtering ? (
                   <View style={styles.listGap}>
+                    {filtering && !loading ? (
+                      <View style={styles.filteringBanner}>
+                        <ActivityIndicator size="small" color={DS.colors.inkSecondary} />
+                        <Text style={styles.filteringText}>Filtering history...</Text>
+                      </View>
+                    ) : null}
                     {[1, 2, 3, 4, 5].map((i) => (
                       <Skeleton key={i} height={60} borderRadius={12} />
                     ))}
@@ -466,9 +480,14 @@ function CashHistoryContent({ initialWalletId }: { initialWalletId: number | nul
                         const walletName = item.wallet?.name || `Wallet #${item.wallet_id}`;
 
                         return (
-                          <View
+                          <Pressable
                             key={item.id}
-                            style={[styles.txRow, !isLast && styles.rowBorder]}
+                            onPress={() => setSelectedTx(item)}
+                            style={({ pressed }) => [
+                              styles.txRow,
+                              !isLast && styles.rowBorder,
+                              pressed && { backgroundColor: DS.colors.surfaceSubtle },
+                            ]}
                           >
                             <View
                               style={[
@@ -499,20 +518,28 @@ function CashHistoryContent({ initialWalletId }: { initialWalletId: number | nul
                               </Text>
                             </View>
 
-                            <Text
-                              style={[
-                                styles.amountText,
-                                {
-                                  color: isPositive
-                                    ? DS.colors.primary
-                                    : DS.colors.danger,
-                                },
-                              ]}
-                            >
-                              {isPositive ? '+' : '−'}
-                              {formatPHP(Math.abs(item.amount))}
-                            </Text>
-                          </View>
+                            <View style={styles.rowRight}>
+                              <Text
+                                style={[
+                                  styles.amountText,
+                                  {
+                                    color: isPositive
+                                      ? DS.colors.primary
+                                      : DS.colors.danger,
+                                  },
+                                ]}
+                              >
+                                {isPositive ? '+' : '−'}
+                                {formatPHP(Math.abs(item.amount))}
+                              </Text>
+                              <FontAwesome5
+                                name="chevron-right"
+                                size={10}
+                                color={DS.colors.inkMuted}
+                                style={{ marginLeft: 8 }}
+                              />
+                            </View>
+                          </Pressable>
                         );
                       })}
                     </View>
@@ -529,6 +556,119 @@ function CashHistoryContent({ initialWalletId }: { initialWalletId: number | nul
             )}
           </View>
         </ScrollView>
+
+        {/* Transaction Detail Modal */}
+        <Modal
+          visible={selectedTx !== null}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setSelectedTx(null)}
+        >
+          <View style={styles.modalOverlay}>
+            <Pressable style={StyleSheet.absoluteFill} onPress={() => setSelectedTx(null)} />
+            {selectedTx ? (
+              <View style={styles.modalCard}>
+                <View style={styles.modalHeader}>
+                  <Text style={styles.modalTitle}>Transaction Details</Text>
+                  <Pressable onPress={() => setSelectedTx(null)} hitSlop={8}>
+                    <FontAwesome name="times" size={16} color={DS.colors.inkMuted} />
+                  </Pressable>
+                </View>
+
+                <View style={styles.detailHero}>
+                  <View style={styles.detailHeroTop}>
+                    <View style={styles.detailTypeBadge}>
+                      <Text style={styles.detailTypeBadgeText}>
+                        {getTypeLabel(selectedTx.transaction_type)}
+                      </Text>
+                    </View>
+                    <Text style={styles.detailDirectionText}>
+                      {selectedTx.amount >= 0 ? 'Money In' : 'Money Out'}
+                    </Text>
+                  </View>
+                  <Text
+                    style={[
+                      styles.detailHeroAmount,
+                      {
+                        color:
+                          selectedTx.amount >= 0 ? DS.colors.primaryDark : DS.colors.danger,
+                      },
+                    ]}
+                  >
+                    {selectedTx.amount >= 0 ? '+' : '−'}
+                    {formatPHP(Math.abs(selectedTx.amount))}
+                  </Text>
+                  {selectedTx.id < 0 ? (
+                    <View style={styles.pendingSyncBadge}>
+                      <Text style={styles.pendingSyncBadgeText}>Pending local sync</Text>
+                    </View>
+                  ) : null}
+                </View>
+
+                <ScrollView style={styles.detailScroll} showsVerticalScrollIndicator={false}>
+                  <View style={styles.detailRow}>
+                    <Text style={styles.detailLabel}>Wallet</Text>
+                    <Text style={styles.detailValue}>
+                      {selectedTx.wallet?.name || `Wallet #${selectedTx.wallet_id}`}
+                    </Text>
+                  </View>
+
+                  <View style={styles.detailRow}>
+                    <Text style={styles.detailLabel}>Reason / Notes</Text>
+                    <Text style={styles.detailReasonValue}>{selectedTx.reason}</Text>
+                  </View>
+
+                  <View style={styles.detailRow}>
+                    <Text style={styles.detailLabel}>Balance Change</Text>
+                    <Text style={styles.detailValue}>
+                      {formatPHP(selectedTx.previous_balance)} →{' '}
+                      {formatPHP(selectedTx.new_balance)}
+                    </Text>
+                  </View>
+
+                  <View style={styles.detailRow}>
+                    <Text style={styles.detailLabel}>Date & Time</Text>
+                    <Text style={styles.detailValue}>
+                      {formatFullDateTime(selectedTx.created_at)}
+                    </Text>
+                  </View>
+
+                  <View style={[styles.detailRow, { borderBottomWidth: 0 }]}>
+                    <Text style={styles.detailLabel}>Reference ID</Text>
+                    <Text style={styles.detailValue}>
+                      {selectedTx.reference_id
+                        ? `${selectedTx.reference_id} (#${selectedTx.id})`
+                        : `#${selectedTx.id}`}
+                    </Text>
+                  </View>
+                </ScrollView>
+
+                <View style={styles.detailActions}>
+                  {selectedWalletId !== selectedTx.wallet_id ? (
+                    <AppButton
+                      title="Filter This Wallet"
+                      onPress={() => {
+                        setSelectedWalletId(selectedTx.wallet_id);
+                        setPage(1);
+                        setSelectedTx(null);
+                      }}
+                      variant="secondary"
+                      size="md"
+                      style={{ flex: 1 }}
+                    />
+                  ) : null}
+                  <AppButton
+                    title="Close"
+                    onPress={() => setSelectedTx(null)}
+                    variant="primary"
+                    size="md"
+                    style={{ flex: 1 }}
+                  />
+                </View>
+              </View>
+            ) : null}
+          </View>
+        </Modal>
       </AppLayout>
     </>
   );
@@ -639,38 +779,44 @@ const styles = StyleSheet.create({
     paddingVertical: 0,
   },
 
-  // Filter Pills
-  pillsScroll: {
+  // Filter Chips
+  filtersBlock: {
+    gap: 8,
     marginBottom: 14,
   },
-  pillsContent: {
+  selectedWalletRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  selectedWalletChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-  },
-  filterPill: {
-    backgroundColor: DS.colors.surfaceSubtle,
+    backgroundColor: DS.colors.activeSurface,
+    borderWidth: 1,
+    borderColor: '#9CA3AF',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: DS.radius.full,
+    maxWidth: '100%',
   },
-  filterPillActive: {
-    backgroundColor: DS.colors.dark,
+  selectedWalletText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: DS.colors.ink,
+    flexShrink: 1,
   },
-  filterPillText: {
+  filteringBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 6,
+  },
+  filteringText: {
     fontSize: 12,
     fontWeight: '500',
     color: DS.colors.inkSecondary,
-  },
-  filterPillTextActive: {
-    color: '#FFFFFF',
-    fontWeight: '600',
-  },
-  pillDivider: {
-    width: 1,
-    height: 16,
-    backgroundColor: DS.colors.border,
-    marginHorizontal: 4,
   },
 
   // List
@@ -730,10 +876,124 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: DS.colors.inkMuted,
   },
+  rowRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexShrink: 0,
+  },
   amountText: {
     fontSize: 13,
     fontWeight: '700',
     flexShrink: 0,
+  },
+
+  // Detail Modal
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(17, 24, 39, 0.4)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  modalCard: {
+    backgroundColor: DS.colors.surface,
+    borderRadius: 16,
+    padding: 20,
+    width: '100%',
+    maxWidth: 380,
+    maxHeight: '85%',
+    ...DS.floatingShadow,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  modalTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: DS.colors.ink,
+  },
+  detailHero: {
+    backgroundColor: DS.colors.surfaceSubtle,
+    borderRadius: 12,
+    padding: 16,
+    alignItems: 'center',
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: DS.colors.border,
+  },
+  detailHeroTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 6,
+  },
+  detailTypeBadge: {
+    backgroundColor: DS.colors.activeSurface,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  detailTypeBadgeText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: DS.colors.ink,
+  },
+  detailDirectionText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: DS.colors.inkSecondary,
+  },
+  detailHeroAmount: {
+    fontSize: 28,
+    fontWeight: '700',
+    letterSpacing: -0.5,
+  },
+  pendingSyncBadge: {
+    marginTop: 8,
+    backgroundColor: DS.colors.warningSoft,
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  pendingSyncBadgeText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: DS.colors.warningDark,
+  },
+  detailScroll: {
+    maxHeight: 260,
+    marginBottom: 16,
+  },
+  detailRow: {
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: DS.colors.divider,
+  },
+  detailLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: DS.colors.inkMuted,
+    marginBottom: 3,
+  },
+  detailValue: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: DS.colors.ink,
+  },
+  detailReasonValue: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: DS.colors.ink,
+    lineHeight: 20,
+  },
+  detailActions: {
+    flexDirection: 'row',
+    gap: 10,
   },
 
   // Empty State

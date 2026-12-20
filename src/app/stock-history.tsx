@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
+  ActivityIndicator,
   View,
   Text,
   ScrollView,
@@ -11,6 +12,7 @@ import {
 import { router, Stack } from 'expo-router';
 import { FontAwesome5 } from '@expo/vector-icons';
 import { AppLayout } from '@/components/navigation/app-layout';
+import { FilterChips, type FilterChipOption } from '@/components/ui/filter-chips';
 import { Pagination } from '@/components/ui/pagination';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useOffline } from '@/components/offline/offline-provider';
@@ -25,10 +27,27 @@ import { type StockMovementWithProduct, type MovementType } from '@/types/databa
 
 const PAGE_SIZE = 15;
 
+const TIME_FILTER_OPTIONS: FilterChipOption<'all' | 'today' | 'week' | 'month'>[] = [
+  { value: 'all', label: 'All Time' },
+  { value: 'today', label: 'Today' },
+  { value: 'week', label: '7 Days' },
+  { value: 'month', label: 'Month' },
+];
+
+const MOVEMENT_TYPE_OPTIONS: FilterChipOption<'all' | MovementType>[] = [
+  { value: 'all', label: 'All Types' },
+  { value: 'restock', label: 'Restock' },
+  { value: 'sale', label: 'Sale' },
+  { value: 'damage', label: 'Loss' },
+  { value: 'adjustment', label: 'Adjust' },
+];
+
 export default function StockHistoryScreen() {
   const { syncVersion } = useOffline();
   const [loading, setLoading] = useState(true);
+  const [filtering, setFiltering] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const hasLoadedOnceRef = useRef(false);
   const [movements, setMovements] = useState<StockMovementWithProduct[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [directionTab, setDirectionTab] = useState<'all' | 'in' | 'out'>('all');
@@ -60,6 +79,9 @@ export default function StockHistoryScreen() {
 
   useEffect(() => {
     let active = true;
+    if (hasLoadedOnceRef.current) {
+      setFiltering(true);
+    }
     const filter: StockMovementFilter = {
       search: searchQuery,
       direction: directionTab,
@@ -69,13 +91,17 @@ export default function StockHistoryScreen() {
     StockMovementRepository.getAll(filter)
       .then((data) => {
         if (!active) return;
+        hasLoadedOnceRef.current = true;
         setMovements(data);
         setLoading(false);
+        setFiltering(false);
       })
       .catch((err) => {
         if (active) {
+          hasLoadedOnceRef.current = true;
           console.error('[StockHistory] Error loading movements:', err);
           setLoading(false);
+          setFiltering(false);
         }
       });
     return () => {
@@ -265,80 +291,48 @@ export default function StockHistoryScreen() {
               )}
             </View>
 
-            {/* Horizontal Filter Pills */}
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={styles.pillsScroll}
-              contentContainerStyle={styles.pillsContent}
-            >
-              {(
-                [
-                  { id: 'all', label: 'All Time' },
-                  { id: 'today', label: 'Today' },
-                  { id: 'week', label: '7 Days' },
-                  { id: 'month', label: 'Month' },
-                ] as const
-              ).map((p) => {
-                const active = timeFilter === p.id;
-                return (
-                  <Pressable
-                    key={p.id}
-                    onPress={() => {
-                      setTimeFilter(p.id);
+            {/* Single-Row Filter Bar + More Modal */}
+            <View style={styles.filtersBlock}>
+              <FilterChips
+                options={TIME_FILTER_OPTIONS}
+                value={timeFilter}
+                onChange={(next) => {
+                  setTimeFilter(next);
+                  setPage(1);
+                }}
+                maxVisible={3}
+                modalTitle="Filters"
+                primarySectionTitle="Time Period"
+                extraSections={[
+                  {
+                    title: 'Movement Type',
+                    options: MOVEMENT_TYPE_OPTIONS,
+                    value: selectedType,
+                    onChange: (next) => {
+                      setSelectedType(next as 'all' | MovementType);
                       setPage(1);
-                    }}
-                    style={[styles.filterPill, active && styles.filterPillActive]}
-                  >
-                    <Text
-                      style={[
-                        styles.filterPillText,
-                        active && styles.filterPillTextActive,
-                      ]}
-                    >
-                      {p.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-
-              <View style={styles.pillDivider} />
-
-              {(
-                [
-                  { id: 'all', label: 'All Types' },
-                  { id: 'restock', label: 'Restock' },
-                  { id: 'sale', label: 'Sale' },
-                  { id: 'damage', label: 'Loss' },
-                  { id: 'adjustment', label: 'Adjust' },
-                ] as const
-              ).map((t) => {
-                const active = selectedType === t.id;
-                return (
-                  <Pressable
-                    key={t.id}
-                    onPress={() => {
-                      setSelectedType(t.id);
-                      setPage(1);
-                    }}
-                    style={[styles.filterPill, active && styles.filterPillActive]}
-                  >
-                    <Text
-                      style={[
-                        styles.filterPillText,
-                        active && styles.filterPillTextActive,
-                      ]}
-                    >
-                      {t.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
+                    },
+                    defaultValue: 'all',
+                  },
+                ]}
+                onReset={() => {
+                  setTimeFilter('all');
+                  setSelectedType('all');
+                  setPage(1);
+                }}
+                loading={filtering}
+              />
+            </View>
 
             {/* Movements List */}
-            {loading ? (
+            {loading || filtering ? (
               <View style={styles.listGap}>
+                {filtering && !loading ? (
+                  <View style={styles.filteringBanner}>
+                    <ActivityIndicator size="small" color={DS.colors.inkSecondary} />
+                    <Text style={styles.filteringText}>Filtering movements...</Text>
+                  </View>
+                ) : null}
                 {[1, 2, 3, 4, 5].map((i) => (
                   <Skeleton key={i} height={60} borderRadius={12} />
                 ))}
@@ -552,38 +546,22 @@ const styles = StyleSheet.create({
     paddingVertical: 0,
   },
 
-  // Filter Pills
-  pillsScroll: {
+  // Filter Chips
+  filtersBlock: {
+    gap: 8,
     marginBottom: 14,
   },
-  pillsContent: {
+  filteringBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-  },
-  filterPill: {
-    backgroundColor: DS.colors.surfaceSubtle,
-    paddingHorizontal: 12,
+    justifyContent: 'center',
+    gap: 8,
     paddingVertical: 6,
-    borderRadius: DS.radius.full,
   },
-  filterPillActive: {
-    backgroundColor: DS.colors.dark,
-  },
-  filterPillText: {
+  filteringText: {
     fontSize: 12,
     fontWeight: '500',
     color: DS.colors.inkSecondary,
-  },
-  filterPillTextActive: {
-    color: '#FFFFFF',
-    fontWeight: '600',
-  },
-  pillDivider: {
-    width: 1,
-    height: 16,
-    backgroundColor: DS.colors.border,
-    marginHorizontal: 4,
   },
 
   // List

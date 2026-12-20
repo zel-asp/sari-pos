@@ -161,7 +161,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               ) : null}
             </View>
             <Pressable onPress={hide} hitSlop={10} style={styles.closeBtn}>
-              <FontAwesome name="times" size={13} color="#9CA3AF" />
+              <FontAwesome name="times" size={13} color="#6B7280" />
             </Pressable>
           </Pressable>
         </Animated.View>
@@ -178,9 +178,9 @@ const styles = StyleSheet.create({
     right: 16,
     zIndex: 99999,
     borderRadius: 12,
-    backgroundColor: DS.colors.dark,
+    backgroundColor: DS.colors.surfaceSubtle,
     borderWidth: 1,
-    borderColor: '#1F2937',
+    borderColor: DS.colors.activeBorder,
     maxWidth: 440,
     alignSelf: 'center',
     width: '92%',
@@ -201,13 +201,13 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   toastTitle: {
-    color: '#FFFFFF',
+    color: DS.colors.ink,
     fontSize: 13,
     fontWeight: '600',
     letterSpacing: -0.1,
   },
   toastMessage: {
-    color: '#D1D5DB',
+    color: '#4B5563',
     fontSize: 12,
     fontWeight: '400',
     marginTop: 2,

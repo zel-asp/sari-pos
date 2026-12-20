@@ -16,6 +16,7 @@ import { FontAwesome5 } from "@expo/vector-icons";
 import { router, Stack, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -33,7 +34,9 @@ const PERIODS: { value: DashboardPeriod; label: string }[] = [
 export default function DashboardScreen() {
   const { syncVersion } = useOffline();
   const [loading, setLoading] = useState(true);
+  const [filtering, setFiltering] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const hasLoadedOnceRef = useRef(false);
   const [storeName, setStoreName] = useState("My Sari-Sari Store");
   const [products, setProducts] = useState<Product[]>([]);
   const [period, setPeriod] = useState<DashboardPeriod>("today");
@@ -85,6 +88,9 @@ export default function DashboardScreen() {
 
   useEffect(() => {
     let active = true;
+    if (hasLoadedOnceRef.current) {
+      setFiltering(true);
+    }
     const run = async () => {
       try {
         const [name, allProducts, summaryData] = await Promise.all([
@@ -93,13 +99,18 @@ export default function DashboardScreen() {
           DashboardRepository.getSummary(period),
         ]);
         if (!active) return;
+        hasLoadedOnceRef.current = true;
         if (name) setStoreName(name);
         setProducts(allProducts);
         setSummary(summaryData);
       } catch (err) {
         console.error("[Dashboard] Error loading data:", err);
       } finally {
-        if (active) setLoading(false);
+        if (active) {
+          hasLoadedOnceRef.current = true;
+          setLoading(false);
+          setFiltering(false);
+        }
       }
     };
     run();
@@ -307,6 +318,29 @@ export default function DashboardScreen() {
                     );
                   })}
                 </View>
+
+                {filtering ? (
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      gap: 8,
+                      marginBottom: 10,
+                    }}
+                  >
+                    <ActivityIndicator size="small" color={DS.colors.inkSecondary} />
+                    <Text
+                      style={{
+                        fontSize: 12,
+                        fontWeight: "500",
+                        color: DS.colors.inkSecondary,
+                      }}
+                    >
+                      Updating summary...
+                    </Text>
+                  </View>
+                ) : null}
 
                 {/* Primary Cash Summary Card */}
                 <View style={styles.heroCard}>

@@ -1,5 +1,6 @@
 import { MultiLineChart } from '@/components/analytics/multi-line-chart';
 import { AppLayout } from '@/components/navigation/app-layout';
+import { FilterChips } from '@/components/ui/filter-chips';
 import { Pagination } from '@/components/ui/pagination';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useOffline } from '@/components/offline/offline-provider';
@@ -15,6 +16,7 @@ import { formatPHP } from '@/utils/currency';
 import { Stack, router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -43,7 +45,9 @@ export default function OverviewScreen() {
   );
 
   const [refreshing, setRefreshing] = useState(false);
+  const [filtering, setFiltering] = useState(false);
   const [summary, setSummary] = useState<AnalyticsSummary | null>(null);
+  const hasLoadedOnceRef = useRef(false);
   const [velocityTab, setVelocityTab] = useState<'fast' | 'slow'>('fast');
   const [velocityPage, setVelocityPage] = useState(1);
 
@@ -85,12 +89,23 @@ export default function OverviewScreen() {
 
   useEffect(() => {
     let active = true;
+    if (hasLoadedOnceRef.current) {
+      setFiltering(true);
+    }
     AnalyticsRepository.getOverviewData(filter)
       .then((data) => {
-        if (active) setSummary(data);
+        if (active) {
+          hasLoadedOnceRef.current = true;
+          setSummary(data);
+          setFiltering(false);
+        }
       })
       .catch((err) => {
         console.error('[Overview] Error loading analytics:', err);
+        if (active) {
+          hasLoadedOnceRef.current = true;
+          setFiltering(false);
+        }
       });
     return () => {
       active = false;
@@ -139,90 +154,72 @@ export default function OverviewScreen() {
           }
         >
           <View style={styles.inner}>
-            {/* Period Filter */}
+            {/* Period Filter (Single Row + More Modal) */}
             <View style={styles.filterBlock}>
-              <View style={styles.segmentedTrack}>
-                {PERIOD_OPTIONS.map((p) => {
-                  const active = period === p.value;
-                  return (
-                    <Pressable
-                      key={p.value}
-                      onPress={() => {
-                        setPeriod(p.value);
-                        setVelocityPage(1);
-                      }}
-                      style={[styles.segmentBtn, active && styles.segmentBtnActive]}
-                    >
-                      <Text
-                        style={[
-                          styles.segmentText,
-                          active && styles.segmentTextActive,
-                        ]}
-                      >
-                        {p.label}
-                      </Text>
-                    </Pressable>
+              <FilterChips<AnalyticsPeriod>
+                options={PERIOD_OPTIONS}
+                value={period}
+                onChange={(next) => {
+                  setPeriod(next);
+                  setVelocityPage(1);
+                }}
+                maxVisible={3}
+                modalTitle="Filter Analytics"
+                primarySectionTitle="Time Period"
+                extraSections={
+                  period === 'quarterly'
+                    ? [
+                        {
+                          title: 'Quarter',
+                          options: ([1, 2, 3, 4] as const).map((q) => ({
+                            value: `${q}`,
+                            label: `Q${q}`,
+                          })),
+                          value: `${selectedQuarter}`,
+                          onChange: (q) => {
+                            setSelectedQuarter(Number(q) as 1 | 2 | 3 | 4);
+                            setVelocityPage(1);
+                          },
+                          defaultValue: `${(Math.floor(new Date().getMonth() / 3) + 1) as 1 | 2 | 3 | 4}`,
+                        },
+                      ]
+                    : period === 'yearly'
+                      ? [
+                          {
+                            title: 'Year',
+                            options: yearOptions.map((y) => ({
+                              value: `${y}`,
+                              label: `${y}`,
+                            })),
+                            value: `${selectedYear}`,
+                            onChange: (y) => {
+                              setSelectedYear(Number(y));
+                              setVelocityPage(1);
+                            },
+                            defaultValue: `${currentYear}`,
+                          },
+                        ]
+                      : undefined
+                }
+                onReset={() => {
+                  setPeriod('weekly');
+                  setSelectedQuarter(
+                    (Math.floor(new Date().getMonth() / 3) + 1) as 1 | 2 | 3 | 4,
                   );
-                })}
-              </View>
+                  setSelectedYear(currentYear);
+                  setVelocityPage(1);
+                }}
+                loading={filtering}
+              />
 
-              {period === 'quarterly' && (
-                <View style={styles.subFilterRow}>
-                  {([1, 2, 3, 4] as const).map((q) => (
-                    <Pressable
-                      key={q}
-                      onPress={() => {
-                        setSelectedQuarter(q);
-                        setVelocityPage(1);
-                      }}
-                      style={[
-                        styles.subPill,
-                        selectedQuarter === q && styles.subPillActive,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.subPillText,
-                          selectedQuarter === q && styles.subPillTextActive,
-                        ]}
-                      >
-                        Q{q}
-                      </Text>
-                    </Pressable>
-                  ))}
+              {filtering ? (
+                <View style={styles.filteringRow}>
+                  <ActivityIndicator size="small" color={DS.colors.inkSecondary} />
+                  <Text style={styles.filteringText}>Updating analytics...</Text>
                 </View>
-              )}
-
-              {period === 'yearly' && (
-                <View style={styles.subFilterRow}>
-                  {yearOptions.map((y) => (
-                    <Pressable
-                      key={y}
-                      onPress={() => {
-                        setSelectedYear(y);
-                        setVelocityPage(1);
-                      }}
-                      style={[
-                        styles.subPill,
-                        selectedYear === y && styles.subPillActive,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.subPillText,
-                          selectedYear === y && styles.subPillTextActive,
-                        ]}
-                      >
-                        {y}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-              )}
-
-              {summary && (
+              ) : summary ? (
                 <Text style={styles.rangeText}>{summary.dateRange.label}</Text>
-              )}
+              ) : null}
             </View>
 
             {/* Unified KPI Summary Card */}
@@ -528,7 +525,9 @@ const styles = StyleSheet.create({
     backgroundColor: DS.colors.surfaceSubtle,
   },
   subPillActive: {
-    backgroundColor: DS.colors.dark,
+    backgroundColor: DS.colors.activeSurface,
+    borderWidth: 1,
+    borderColor: '#9CA3AF',
   },
   subPillText: {
     fontSize: 12,
@@ -536,8 +535,20 @@ const styles = StyleSheet.create({
     color: DS.colors.inkSecondary,
   },
   subPillTextActive: {
-    color: '#FFFFFF',
+    color: DS.colors.ink,
     fontWeight: '600',
+  },
+  filteringRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 10,
+    marginLeft: 2,
+  },
+  filteringText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: DS.colors.inkSecondary,
   },
   rangeText: {
     fontSize: 12,

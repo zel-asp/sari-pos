@@ -402,7 +402,9 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   tooltipBox: {
-    backgroundColor: DS.colors.dark,
+    backgroundColor: DS.colors.surfaceSubtle,
+    borderWidth: 1,
+    borderColor: DS.colors.activeBorder,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -415,7 +417,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   tooltipTitle: {
-    color: '#F9FAFB',
+    color: DS.colors.ink,
     fontSize: 12,
     fontWeight: '600',
   },
@@ -430,7 +432,7 @@ const styles = StyleSheet.create({
   tooltipLabel: {
     fontSize: 10,
     fontWeight: '500',
-    color: '#9CA3AF',
+    color: DS.colors.inkSecondary,
     marginBottom: 2,
   },
   tooltipVal: {

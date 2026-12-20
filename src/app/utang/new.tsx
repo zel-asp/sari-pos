@@ -292,7 +292,7 @@ export default function NewUtangScreen() {
                   <FontAwesome5
                     name="user-check"
                     size={12}
-                    color={!isNewCustomerMode ? '#ffffff' : '#64748b'}
+                    color={!isNewCustomerMode ? '#111827' : '#64748b'}
                     style={{ marginRight: 6 }}
                   />
                   <Text
@@ -318,7 +318,7 @@ export default function NewUtangScreen() {
                   <FontAwesome5
                     name="user-plus"
                     size={12}
-                    color={isNewCustomerMode ? '#ffffff' : '#64748b'}
+                    color={isNewCustomerMode ? '#111827' : '#64748b'}
                     style={{ marginRight: 6 }}
                   />
                   <Text
@@ -670,7 +670,9 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   modeBtnActive: {
-    backgroundColor: '#111827',
+    backgroundColor: '#E5E7EB',
+    borderWidth: 1,
+    borderColor: '#D1D5DB',
   },
   modeBtnText: {
     fontSize: 13,
@@ -678,7 +680,7 @@ const styles = StyleSheet.create({
     color: '#6B7280',
   },
   modeBtnTextActive: {
-    color: '#FFFFFF',
+    color: '#111827',
     fontWeight: '600',
   },
   formGroup: {

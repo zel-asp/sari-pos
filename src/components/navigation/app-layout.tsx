@@ -1,7 +1,10 @@
 import { FontAwesome, FontAwesome5 } from "@expo/vector-icons";
-import { router } from "expo-router";
-import React, { useState } from "react";
+import { router, useNavigation } from "expo-router";
+import React, { useEffect, useState } from "react";
 import {
+  ActivityIndicator,
+  Animated,
+  Easing,
   Modal,
   Platform,
   Pressable,
@@ -72,10 +75,83 @@ export function AppLayout({
   headerRight,
   children,
 }: AppLayoutProps) {
+  const navigation = useNavigation();
   const { width } = useWindowDimensions();
   const isLargeScreen = width >= 768;
   const [menuOpen, setMenuOpen] = useState(false);
-  const { isOnline, pendingCount, openSyncModal, checkConnectivity } = useOffline();
+  const [drawerRendered, setDrawerRendered] = useState(false);
+  const { isOnline, pendingCount, isCheckingConnection, openSyncModal, checkConnectivity } = useOffline();
+
+  const [tabOpacity] = useState(() => new Animated.Value(0));
+  const [tabTranslateY] = useState(() => new Animated.Value(8));
+  const [drawerTranslateX] = useState(() => new Animated.Value(-300));
+  const [drawerOverlayOpacity] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    tabOpacity.setValue(0);
+    tabTranslateY.setValue(8);
+    Animated.parallel([
+      Animated.timing(tabOpacity, {
+        toValue: 1,
+        duration: 220,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(tabTranslateY, {
+        toValue: 0,
+        duration: 220,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [activeTab, tabOpacity, tabTranslateY]);
+
+  useEffect(() => {
+    if (menuOpen && drawerRendered) {
+      drawerTranslateX.setValue(-300);
+      drawerOverlayOpacity.setValue(0);
+      Animated.parallel([
+        Animated.timing(drawerTranslateX, {
+          toValue: 0,
+          duration: 240,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.timing(drawerOverlayOpacity, {
+          toValue: 1,
+          duration: 200,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    } else if (!menuOpen && drawerRendered) {
+      Animated.parallel([
+        Animated.timing(drawerTranslateX, {
+          toValue: -300,
+          duration: 200,
+          easing: Easing.in(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.timing(drawerOverlayOpacity, {
+          toValue: 0,
+          duration: 180,
+          useNativeDriver: true,
+        }),
+      ]).start(({ finished }) => {
+        if (finished) setDrawerRendered(false);
+      });
+    }
+  }, [menuOpen, drawerRendered, drawerTranslateX, drawerOverlayOpacity]);
+
+  const showBackArrow =
+    navigation.canGoBack() || (activeTab !== undefined && activeTab !== "dashboard");
+
+  const handleBack = () => {
+    if (navigation.canGoBack()) {
+      navigation.goBack();
+    } else if (activeTab !== "dashboard") {
+      router.replace("/");
+    }
+  };
 
   const renderStatusBanner = () => {
     if (isOnline && pendingCount === 0) return null;
@@ -95,10 +171,18 @@ export function AppLayout({
             onPress={() => {
               checkConnectivity().catch(() => {});
             }}
-            style={styles.offlineRetryBtn}
+            disabled={isCheckingConnection}
+            style={[styles.offlineRetryBtn, isCheckingConnection && { opacity: 0.7 }]}
             hitSlop={6}
           >
-            <Text style={styles.offlineRetryText}>Retry</Text>
+            {isCheckingConnection ? (
+              <View style={styles.retryRow}>
+                <ActivityIndicator size="small" color={DS.colors.warningDark} style={{ transform: [{ scale: 0.7 }] }} />
+                <Text style={styles.offlineRetryText}>Checking...</Text>
+              </View>
+            ) : (
+              <Text style={styles.offlineRetryText}>Retry</Text>
+            )}
           </Pressable>
         </View>
       );
@@ -173,12 +257,15 @@ export function AppLayout({
 
   const renderSidebar = () => (
     <View style={styles.sidebar}>
-      <View style={styles.sidebarBrand}>
+      <Pressable
+        onPress={() => handleNavigate("/")}
+        style={({ pressed }) => [styles.sidebarBrand, pressed && { opacity: 0.75 }]}
+      >
         <View style={styles.brandIcon}>
           <FontAwesome5 name="store" size={14} color="#FFFFFF" />
         </View>
         <Text style={styles.brandTitle}>Sari POS</Text>
-      </View>
+      </Pressable>
 
       <ScrollView style={styles.navScroll} showsVerticalScrollIndicator={false}>
         {renderNavList()}
@@ -190,49 +277,73 @@ export function AppLayout({
 
   const renderMobileMenuBar = () => (
     <View style={styles.menuBar}>
-      <Text style={styles.menuBarTitle} numberOfLines={1} ellipsizeMode="tail">
-        {title || "Sari POS"}
-      </Text>
+      <Pressable
+        onPress={() => {
+          setDrawerRendered(true);
+          setMenuOpen(true);
+        }}
+        style={({ pressed }) => [
+          styles.menuButton,
+          pressed && styles.menuButtonPressed,
+        ]}
+        accessibilityLabel="Open navigation menu"
+        hitSlop={6}
+      >
+        <FontAwesome5 name="bars" size={17} color={DS.colors.ink} />
+      </Pressable>
+
+      <Pressable
+        onPress={handleBack}
+        style={({ pressed }) => [
+          styles.menuBarTitleBtn,
+          pressed && showBackArrow && { opacity: 0.65 },
+        ]}
+        accessibilityRole={showBackArrow ? "button" : undefined}
+        accessibilityLabel={showBackArrow ? `Go back from ${title || "Sari POS"}` : undefined}
+        hitSlop={6}
+      >
+        <Text style={styles.menuBarTitle} numberOfLines={1} ellipsizeMode="tail">
+          {title || "Sari POS"}
+        </Text>
+      </Pressable>
+
       <View style={styles.menuBarRight}>
         {headerRight ? (
           <View style={styles.menuBarCustomAction}>{headerRight}</View>
         ) : null}
-        <Pressable
-          onPress={() => setMenuOpen(true)}
-          style={({ pressed }) => [
-            styles.menuButton,
-            pressed && styles.menuButtonPressed,
-          ]}
-          accessibilityLabel="Open navigation menu"
-          hitSlop={6}
-        >
-          <FontAwesome5 name="bars" size={17} color={DS.colors.ink} />
-        </Pressable>
       </View>
     </View>
   );
 
   const renderMobileDrawer = () => (
     <Modal
-      visible={menuOpen}
+      visible={drawerRendered}
       transparent
-      animationType="fade"
+      animationType="none"
       onRequestClose={() => setMenuOpen(false)}
     >
-      <View style={styles.drawerOverlay}>
+      <Animated.View style={[styles.drawerOverlay, { opacity: drawerOverlayOpacity }]}>
         <Pressable
           style={StyleSheet.absoluteFill}
           onPress={() => setMenuOpen(false)}
         />
-        <View style={styles.drawerPanel}>
+        <Animated.View
+          style={[
+            styles.drawerPanel,
+            { transform: [{ translateX: drawerTranslateX }] },
+          ]}
+        >
           <SafeAreaView edges={["top"]} style={styles.drawerHeaderSafe}>
             <View style={styles.drawerHeader}>
-              <View style={styles.drawerBrandRow}>
+              <Pressable
+                onPress={() => handleNavigate("/")}
+                style={({ pressed }) => [styles.drawerBrandRow, pressed && { opacity: 0.75 }]}
+              >
                 <View style={styles.brandIcon}>
                   <FontAwesome5 name="store" size={13} color="#FFFFFF" />
                 </View>
                 <Text style={styles.brandTitle}>Sari POS</Text>
-              </View>
+              </Pressable>
               <Pressable
                 onPress={() => setMenuOpen(false)}
                 style={({ pressed }) => [
@@ -260,8 +371,8 @@ export function AppLayout({
           <SafeAreaView edges={["bottom"]} style={styles.drawerFooterSafe}>
             <View style={styles.drawerFooter}>{renderAddProductCta()}</View>
           </SafeAreaView>
-        </View>
-      </View>
+        </Animated.View>
+      </Animated.View>
     </Modal>
   );
 
@@ -272,14 +383,33 @@ export function AppLayout({
         <View style={styles.mainContentArea}>
           {title || headerRight ? (
             <View style={styles.largeTopHeader}>
-              <Text style={styles.largeTopTitle}>{title || "Sari POS"}</Text>
+              <Pressable
+                onPress={handleBack}
+                style={({ pressed }) => [
+                  styles.largeTopTitleBtn,
+                  pressed && showBackArrow && { opacity: 0.65 },
+                ]}
+                accessibilityRole={showBackArrow ? "button" : undefined}
+              >
+                <Text style={styles.largeTopTitle}>{title || "Sari POS"}</Text>
+              </Pressable>
               {headerRight ? (
                 <View style={styles.largeTopHeaderRight}>{headerRight}</View>
               ) : null}
             </View>
           ) : null}
           {renderStatusBanner()}
-          <View style={styles.largeContentInner}>{children}</View>
+          <Animated.View
+            style={[
+              styles.largeContentInner,
+              {
+                opacity: tabOpacity,
+                transform: [{ translateY: tabTranslateY }],
+              },
+            ]}
+          >
+            {children}
+          </Animated.View>
         </View>
       </View>
     );
@@ -291,7 +421,17 @@ export function AppLayout({
         {renderMobileMenuBar()}
       </SafeAreaView>
       {renderStatusBanner()}
-      <View style={styles.mobileContentArea}>{children}</View>
+      <Animated.View
+        style={[
+          styles.mobileContentArea,
+          {
+            opacity: tabOpacity,
+            transform: [{ translateY: tabTranslateY }],
+          },
+        ]}
+      >
+        {children}
+      </Animated.View>
       {renderMobileDrawer()}
     </View>
   );
@@ -339,24 +479,25 @@ const styles = StyleSheet.create({
   navItem: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 10,
-    paddingHorizontal: 10,
-    borderRadius: 9,
-    marginBottom: 2,
+    paddingVertical: 13,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    marginBottom: 8,
   },
   navItemActive: {
-    backgroundColor: DS.colors.surfaceSubtle,
+    backgroundColor: DS.colors.activeSurface,
   },
   navIconWrap: {
     width: 24,
     alignItems: "center",
     justifyContent: "center",
-    marginRight: 10,
+    marginRight: 14,
   },
   navLabel: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: "500",
     color: DS.colors.inkSecondary,
+    letterSpacing: 0.1,
     flex: 1,
   },
   navLabelActive: {
@@ -396,6 +537,10 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: 24,
   },
+  largeTopTitleBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
   largeTopTitle: {
     fontSize: 18,
     fontWeight: "700",
@@ -425,16 +570,23 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 16,
+    paddingHorizontal: 12,
     backgroundColor: DS.colors.surface,
+  },
+  menuBarTitleBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    marginLeft: 6,
+    marginRight: 8,
+    paddingVertical: 6,
   },
   menuBarTitle: {
     fontSize: 17,
     fontWeight: "700",
     color: DS.colors.ink,
     letterSpacing: -0.3,
-    flex: 1,
-    marginRight: 8,
+    flexShrink: 1,
   },
   menuBarRight: {
     flexDirection: "row",
@@ -464,7 +616,7 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "rgba(17, 24, 39, 0.35)",
     flexDirection: "row",
-    justifyContent: "flex-end",
+    justifyContent: "flex-start",
   },
   drawerPanel: {
     width: "75%",
@@ -535,6 +687,11 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: 6,
     backgroundColor: "rgba(180, 83, 9, 0.12)",
+  },
+  retryRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
   },
   offlineRetryText: {
     fontSize: 11,

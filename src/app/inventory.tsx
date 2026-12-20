@@ -1,6 +1,7 @@
 import { AppLayout } from '@/components/navigation/app-layout';
 import { ProductCard } from '@/components/products/product-card';
 import { AppButton } from '@/components/ui/app-button';
+import { FilterChips } from '@/components/ui/filter-chips';
 import { Pagination } from '@/components/ui/pagination';
 import { Skeleton } from '@/components/ui/skeleton';
 import { DS } from '@/constants/design-system';
@@ -8,8 +9,9 @@ import { useProducts } from '@/hooks/use-products';
 import { formatPHP } from '@/utils/currency';
 import { FontAwesome5 } from '@expo/vector-icons';
 import { router, Stack } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   FlatList,
   Pressable,
   RefreshControl,
@@ -30,6 +32,22 @@ export default function InventoryScreen() {
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [page, setPage] = useState(1);
+  const [filtering, setFiltering] = useState(false);
+  const filterTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const triggerFilterLoading = useCallback(() => {
+    setFiltering(true);
+    if (filterTimerRef.current) clearTimeout(filterTimerRef.current);
+    filterTimerRef.current = setTimeout(() => {
+      setFiltering(false);
+    }, 180);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (filterTimerRef.current) clearTimeout(filterTimerRef.current);
+    };
+  }, []);
 
   const stats = useMemo(() => {
     let lowStockCount = 0;
@@ -151,87 +169,70 @@ export default function InventoryScreen() {
                 )}
               </View>
 
-              {/* Status Filter Pills */}
-              <View style={styles.statusRow}>
-                {(
-                  [
-                    { id: 'all', label: `All (${stats.totalCount})`, dot: null },
-                    {
-                      id: 'low_stock',
-                      label: `Low (${stats.lowStockCount})`,
-                      dot: DS.colors.warning,
-                    },
-                    {
-                      id: 'out_of_stock',
-                      label: `Out (${stats.outOfStockCount})`,
-                      dot: DS.colors.danger,
-                    },
-                  ] as const
-                ).map((tab) => {
-                  const active = statusFilter === tab.id;
-                  return (
-                    <Pressable
-                      key={tab.id}
-                      onPress={() => {
-                        setStatusFilter(tab.id);
-                        setPage(1);
-                      }}
-                      style={[styles.statusPill, active && styles.statusPillActive]}
-                    >
-                      {tab.dot && !active && (
-                        <View style={[styles.statusDot, { backgroundColor: tab.dot }]} />
-                      )}
-                      <Text
-                        style={[
-                          styles.statusPillText,
-                          active && styles.statusPillTextActive,
-                        ]}
-                      >
-                        {tab.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-
-              {/* Horizontal Category Chips */}
-              {categories.length > 0 && (
-                <FlatList
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  data={['All', ...categories]}
-                  keyExtractor={(cat) => cat}
-                  contentContainerStyle={styles.categoryScroll}
-                  renderItem={({ item: cat }) => {
-                    const active = selectedCategory === cat;
-                    return (
-                      <Pressable
-                        onPress={() => {
-                          setSelectedCategory(cat);
-                          setPage(1);
-                        }}
-                        style={[styles.catChip, active && styles.catChipActive]}
-                      >
-                        <Text
-                          style={[
-                            styles.catChipText,
-                            active && styles.catChipTextActive,
-                          ]}
-                        >
-                          {cat}
-                        </Text>
-                      </Pressable>
-                    );
-                  }}
-                />
-              )}
+              {/* Single-Row Filter Bar + More Modal */}
+              <FilterChips<StatusFilter>
+                options={[
+                  { value: 'all', label: `All (${stats.totalCount})`, dotColor: null },
+                  {
+                    value: 'low_stock',
+                    label: `Low (${stats.lowStockCount})`,
+                    dotColor: DS.colors.warning,
+                  },
+                  {
+                    value: 'out_of_stock',
+                    label: `Out (${stats.outOfStockCount})`,
+                    dotColor: DS.colors.danger,
+                  },
+                ]}
+                value={statusFilter}
+                onChange={(next) => {
+                  setStatusFilter(next);
+                  setPage(1);
+                  triggerFilterLoading();
+                }}
+                maxVisible={3}
+                modalTitle="Filter Inventory"
+                extraSections={
+                  categories.length > 0
+                    ? [
+                        {
+                          title: 'Category',
+                          options: ['All', ...categories].map((cat) => ({
+                            value: cat,
+                            label: cat,
+                          })),
+                          value: selectedCategory,
+                          onChange: (cat) => {
+                            setSelectedCategory(cat);
+                            setPage(1);
+                            triggerFilterLoading();
+                          },
+                          defaultValue: 'All',
+                        },
+                      ]
+                    : undefined
+                }
+                onReset={() => {
+                  setStatusFilter('all');
+                  setSelectedCategory('All');
+                  setPage(1);
+                  triggerFilterLoading();
+                }}
+                loading={filtering}
+              />
             </View>
           </View>
 
           {/* Product List */}
-          {loading ? (
+          {loading || filtering ? (
             <View style={styles.listPad}>
               <View style={styles.listInner}>
+                {filtering && !loading ? (
+                  <View style={styles.filteringBanner}>
+                    <ActivityIndicator size="small" color={DS.colors.inkSecondary} />
+                    <Text style={styles.filteringText}>Filtering inventory...</Text>
+                  </View>
+                ) : null}
                 {[1, 2, 3, 4, 5].map((i) => (
                   <Skeleton key={i} height={64} borderRadius={12} style={{ marginBottom: 8 }} />
                 ))}
@@ -402,7 +403,9 @@ const styles = StyleSheet.create({
     backgroundColor: DS.colors.surfaceSubtle,
   },
   statusPillActive: {
-    backgroundColor: DS.colors.dark,
+    backgroundColor: DS.colors.activeSurface,
+    borderWidth: 1,
+    borderColor: '#9CA3AF',
   },
   statusDot: {
     width: 6,
@@ -415,8 +418,20 @@ const styles = StyleSheet.create({
     color: DS.colors.inkSecondary,
   },
   statusPillTextActive: {
-    color: '#FFFFFF',
+    color: DS.colors.ink,
     fontWeight: '600',
+  },
+  filteringBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingBottom: 10,
+  },
+  filteringText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: DS.colors.inkSecondary,
   },
   categoryScroll: {
     gap: 6,

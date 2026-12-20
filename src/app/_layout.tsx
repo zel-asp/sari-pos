@@ -34,6 +34,8 @@ export default function RootLayout() {
               headerTitleStyle: { fontWeight: '600', fontSize: 16, color: '#111827' },
               headerShadowVisible: false,
               contentStyle: { backgroundColor: '#F8F9FA' },
+              animation: 'fade',
+              animationDuration: 200,
             }}
           >
             <Stack.Screen name="index" options={{ headerShown: false }} />

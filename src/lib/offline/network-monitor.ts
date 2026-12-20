@@ -5,7 +5,7 @@ type ConnectivityListener = (online: boolean) => void;
 
 const ONLINE_PROBE_INTERVAL_MS = 15000;
 const OFFLINE_PROBE_INTERVAL_MS = 5000;
-const PROBE_TIMEOUT_MS = 3500;
+const PROBE_TIMEOUT_MS = 7000;
 
 let onlineState =
   Platform.OS === 'web' && typeof navigator !== 'undefined' ? navigator.onLine : true;
@@ -77,9 +77,11 @@ export const NetworkMonitor = {
 
       try {
         await fetch(`${supabaseUrl}/rest/v1/`, {
-          method: 'HEAD',
+          method: 'GET',
+          cache: 'no-store',
           headers: {
             apikey: supabaseAnonKey,
+            Authorization: `Bearer ${supabaseAnonKey}`,
           },
           signal: controller.signal,
         });

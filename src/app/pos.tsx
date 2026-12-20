@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
+  ActivityIndicator,
   View,
   Text,
   ScrollView,
@@ -15,6 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { FontAwesome5, FontAwesome } from '@expo/vector-icons';
 import { useToast } from '@/components/ui/toast';
 import { AppButton } from '@/components/ui/app-button';
+import { FilterChips } from '@/components/ui/filter-chips';
 import { AppLayout } from '@/components/navigation/app-layout';
 import { BarcodeScannerModal } from '@/components/camera/barcode-scanner-modal';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -42,8 +44,24 @@ export default function PosSaleScreen() {
 
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
+  const [filtering, setFiltering] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const filterTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const triggerFilterLoading = useCallback(() => {
+    setFiltering(true);
+    if (filterTimerRef.current) clearTimeout(filterTimerRef.current);
+    filterTimerRef.current = setTimeout(() => {
+      setFiltering(false);
+    }, 180);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (filterTimerRef.current) clearTimeout(filterTimerRef.current);
+    };
+  }, []);
   const [page, setPage] = useState(1);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [tenderedInput, setTenderedInput] = useState<string>('');
@@ -500,38 +518,36 @@ export default function PosSaleScreen() {
                   style={({ pressed }) => [styles.scanIconBtn, pressed && { opacity: 0.8 }]}
                   accessibilityLabel="Scan barcode"
                 >
-                  <FontAwesome5 name="barcode" size={16} color="#FFFFFF" />
+                  <FontAwesome5 name="barcode" size={16} color={DS.colors.ink} />
                 </Pressable>
               </View>
 
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.categoryScroll}
-              >
-                {categories.map((cat) => {
-                  const active = selectedCategory === cat;
-                  return (
-                    <Pressable
-                      key={cat}
-                      onPress={() => {
-                        setSelectedCategory(cat);
-                        setPage(1);
-                      }}
-                      style={[styles.catPill, active && styles.catPillActive]}
-                    >
-                      <Text style={[styles.catPillText, active && styles.catPillTextActive]}>
-                        {cat === 'all' ? 'All' : cat}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
+              <FilterChips
+                options={categories.map((cat) => ({
+                  value: cat,
+                  label: cat === 'all' ? 'All' : cat,
+                }))}
+                value={selectedCategory}
+                onChange={(cat) => {
+                  setSelectedCategory(cat);
+                  setPage(1);
+                  triggerFilterLoading();
+                }}
+                maxVisible={3}
+                modalTitle="Categories"
+                loading={filtering}
+              />
             </View>
 
             {/* Product List */}
-            {loading ? (
+            {loading || filtering ? (
               <View style={styles.listPad}>
+                {filtering && !loading ? (
+                  <View style={styles.filteringBanner}>
+                    <ActivityIndicator size="small" color={DS.colors.inkSecondary} />
+                    <Text style={styles.filteringText}>Filtering products...</Text>
+                  </View>
+                ) : null}
                 {[1, 2, 3, 4, 5].map((i) => (
                   <Skeleton key={i} height={60} borderRadius={12} style={{ marginBottom: 8 }} />
                 ))}
@@ -846,9 +862,23 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 10,
-    backgroundColor: DS.colors.dark,
+    backgroundColor: DS.colors.activeSurface,
+    borderWidth: 1,
+    borderColor: DS.colors.activeBorder,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  filteringBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingBottom: 10,
+  },
+  filteringText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: DS.colors.inkSecondary,
   },
   categoryScroll: {
     gap: 6,
@@ -860,7 +890,9 @@ const styles = StyleSheet.create({
     backgroundColor: DS.colors.surfaceSubtle,
   },
   catPillActive: {
-    backgroundColor: DS.colors.dark,
+    backgroundColor: DS.colors.activeSurface,
+    borderWidth: 1,
+    borderColor: '#9CA3AF',
   },
   catPillText: {
     fontSize: 12,
@@ -868,7 +900,7 @@ const styles = StyleSheet.create({
     color: DS.colors.inkSecondary,
   },
   catPillTextActive: {
-    color: '#FFFFFF',
+    color: DS.colors.ink,
     fontWeight: '600',
   },
   listPad: {

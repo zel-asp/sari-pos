@@ -18,6 +18,7 @@ import * as ImagePicker from 'expo-image-picker';
 import Svg, { Path, Rect, Circle } from 'react-native-svg';
 import { AppLayout } from '@/components/navigation/app-layout';
 import { AppButton } from '@/components/ui/app-button';
+import { isColorDark, WalletColorPicker } from '@/components/ui/color-picker';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/components/ui/toast';
 import { useOffline } from '@/components/offline/offline-provider';
@@ -37,16 +38,6 @@ const WALLET_TYPE_OPTIONS: { value: WalletType; label: string }[] = [
 ];
 
 const QUICK_AMOUNTS = [50, 100, 500, 1000];
-
-const CARD_COLOR_OPTIONS = [
-  { hex: '#FFFFFF', label: 'White' },
-  { hex: '#ECFDF5', label: 'Mint' },
-  { hex: '#EFF6FF', label: 'Sky' },
-  { hex: '#FFFBEB', label: 'Sand' },
-  { hex: '#FEF2F2', label: 'Rose' },
-  { hex: '#F5F3FF', label: 'Lavender' },
-  { hex: '#111827', label: 'Charcoal' },
-];
 
 interface PendingWalletImage {
   uri: string;
@@ -369,8 +360,8 @@ export default function CashierScreen() {
     return 'Other';
   };
 
-  const renderMinimalWalletIcon = (type: WalletType) => {
-    const strokeColor = '#111827';
+  const renderMinimalWalletIcon = (type: WalletType, isDark = false) => {
+    const strokeColor = isDark ? '#FFFFFF' : '#111827';
     if (type === 'personal') {
       return (
         <Svg width={42} height={42} viewBox="0 0 24 24" fill="none">
@@ -507,7 +498,7 @@ export default function CashierScreen() {
                       </Text>
                     </View>
                     <View style={styles.totalOverviewBadge}>
-                      <FontAwesome5 name="calculator" size={11} color="#FFFFFF" />
+                      <FontAwesome5 name="calculator" size={11} color={DS.colors.ink} />
                       <Text style={styles.totalOverviewBadgeText}>
                         {wallets.length} {wallets.length === 1 ? 'Wallet' : 'Wallets'}
                       </Text>
@@ -524,22 +515,23 @@ export default function CashierScreen() {
                 {wallets.map((wallet) => {
                   const isNegative = wallet.balance < 0;
                   const cardBg = wallet.card_color || '#FFFFFF';
-                  const isDarkCard = cardBg.toUpperCase() === '#111827';
+                  const isDarkCard = isColorDark(cardBg);
+                  const isWhiteCard = cardBg.toUpperCase() === '#FFFFFF';
                   const titleColor = isDarkCard ? '#FFFFFF' : DS.colors.ink;
-                  const subColor = isDarkCard ? '#D1D5DB' : DS.colors.inkSecondary;
+                  const subColor = isDarkCard ? 'rgba(255, 255, 255, 0.85)' : DS.colors.inkSecondary;
                   const thumbBg = isDarkCard
-                    ? '#1F2937'
-                    : cardBg.toUpperCase() === '#FFFFFF'
+                    ? 'rgba(255, 255, 255, 0.18)'
+                    : isWhiteCard
                       ? '#F3F4F6'
-                      : 'rgba(255, 255, 255, 0.72)';
+                      : 'rgba(17, 24, 39, 0.08)';
                   const pillBg = isDarkCard
-                    ? 'rgba(255, 255, 255, 0.14)'
-                    : cardBg.toUpperCase() === '#FFFFFF'
+                    ? 'rgba(255, 255, 255, 0.22)'
+                    : isWhiteCard
                       ? '#F3F4F6'
-                      : 'rgba(255, 255, 255, 0.78)';
+                      : 'rgba(17, 24, 39, 0.08)';
                   const dividerColor = isDarkCard
-                    ? 'rgba(255, 255, 255, 0.12)'
-                    : 'rgba(17, 24, 39, 0.08)';
+                    ? 'rgba(255, 255, 255, 0.2)'
+                    : 'rgba(17, 24, 39, 0.1)';
 
                   return (
                     <View
@@ -548,7 +540,7 @@ export default function CashierScreen() {
                         styles.walletCard,
                         {
                           backgroundColor: cardBg,
-                          borderColor: isDarkCard ? '#1F2937' : DS.colors.border,
+                          borderColor: isDarkCard ? 'rgba(0, 0, 0, 0.08)' : DS.colors.border,
                         },
                       ]}
                     >
@@ -568,7 +560,7 @@ export default function CashierScreen() {
                               contentFit="cover"
                             />
                           ) : (
-                            renderMinimalWalletIcon(wallet.wallet_type)
+                            renderMinimalWalletIcon(wallet.wallet_type, isDarkCard)
                           )}
                         </View>
 
@@ -647,21 +639,45 @@ export default function CashierScreen() {
                           onPress={() => openAdjustModal(wallet, 'add')}
                           style={({ pressed }) => [
                             styles.addCashBtn,
+                            isDarkCard && { backgroundColor: 'rgba(255, 255, 255, 0.22)' },
                             pressed && { opacity: 0.8 },
                           ]}
                         >
-                          <FontAwesome5 name="plus" size={11} color={DS.colors.primaryDark} />
-                          <Text style={styles.addCashText}>Add</Text>
+                          <FontAwesome5
+                            name="plus"
+                            size={11}
+                            color={isDarkCard ? '#FFFFFF' : DS.colors.primaryDark}
+                          />
+                          <Text
+                            style={[
+                              styles.addCashText,
+                              isDarkCard && { color: '#FFFFFF' },
+                            ]}
+                          >
+                            Add
+                          </Text>
                         </Pressable>
                         <Pressable
                           onPress={() => openAdjustModal(wallet, 'deduct')}
                           style={({ pressed }) => [
                             styles.deductCashBtn,
+                            isDarkCard && { backgroundColor: 'rgba(255, 255, 255, 0.22)' },
                             pressed && { opacity: 0.8 },
                           ]}
                         >
-                          <FontAwesome5 name="minus" size={11} color={DS.colors.danger} />
-                          <Text style={styles.deductCashText}>Deduct</Text>
+                          <FontAwesome5
+                            name="minus"
+                            size={11}
+                            color={isDarkCard ? '#FFFFFF' : DS.colors.danger}
+                          />
+                          <Text
+                            style={[
+                              styles.deductCashText,
+                              isDarkCard && { color: '#FFFFFF' },
+                            ]}
+                          >
+                            Deduct
+                          </Text>
                         </Pressable>
                         <Pressable
                           onPress={() => openWalletHistory(wallet.id)}
@@ -870,34 +886,65 @@ export default function CashierScreen() {
                   </View>
                 </View>
 
+                {/* Live Solid Color Preview */}
+                {(() => {
+                  const previewDark = isColorDark(walletColor);
+                  return (
+                    <View
+                      style={[
+                        styles.liveCardPreview,
+                        {
+                          backgroundColor: walletColor || '#FFFFFF',
+                          borderColor: previewDark ? 'rgba(0,0,0,0.08)' : DS.colors.border,
+                        },
+                      ]}
+                    >
+                      <View
+                        style={[
+                          styles.livePreviewThumb,
+                          {
+                            backgroundColor: previewDark
+                              ? 'rgba(255,255,255,0.2)'
+                              : 'rgba(17,24,39,0.08)',
+                          },
+                        ]}
+                      >
+                        {pendingImage?.uri || walletImageUrl ? (
+                          <Image
+                            source={{ uri: pendingImage?.uri || walletImageUrl! }}
+                            style={styles.imagePreviewImg}
+                            contentFit="cover"
+                          />
+                        ) : (
+                          renderMinimalWalletIcon(walletType, previewDark)
+                        )}
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text
+                          style={[
+                            styles.livePreviewName,
+                            { color: previewDark ? '#FFFFFF' : DS.colors.ink },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {walletName.trim() || 'Wallet Preview'}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.livePreviewBalance,
+                            { color: previewDark ? 'rgba(255,255,255,0.9)' : DS.colors.inkSecondary },
+                          ]}
+                        >
+                          {formatPHP(parsedWalletBalanceCentavos)}
+                        </Text>
+                      </View>
+                    </View>
+                  );
+                })()}
+
                 {/* Card Color Picker */}
                 <Text style={styles.inputLabel}>Card Color</Text>
-                <View style={styles.colorSwatchesRow}>
-                  {CARD_COLOR_OPTIONS.map((c) => {
-                    const selected = walletColor.toUpperCase() === c.hex.toUpperCase();
-                    const isDark = c.hex === '#111827';
-                    return (
-                      <Pressable
-                        key={c.hex}
-                        onPress={() => setWalletColor(c.hex)}
-                        style={[
-                          styles.colorSwatch,
-                          { backgroundColor: c.hex },
-                          selected && styles.colorSwatchSelected,
-                        ]}
-                        accessibilityLabel={c.label}
-                      >
-                        {selected && (
-                          <FontAwesome5
-                            name="check"
-                            size={10}
-                            color={isDark ? '#FFFFFF' : DS.colors.ink}
-                          />
-                        )}
-                      </Pressable>
-                    );
-                  })}
-                </View>
+                <WalletColorPicker value={walletColor} onChange={setWalletColor} />
 
                 <Text style={styles.inputLabel}>Wallet Name</Text>
               <TextInput
@@ -1239,7 +1286,9 @@ const styles = StyleSheet.create({
 
   // Total Overview Card
   totalOverviewCard: {
-    backgroundColor: DS.colors.dark,
+    backgroundColor: DS.colors.cardMuted,
+    borderWidth: 1,
+    borderColor: DS.colors.border,
     borderRadius: 16,
     padding: 20,
     marginBottom: 20,
@@ -1252,20 +1301,22 @@ const styles = StyleSheet.create({
   totalOverviewLabel: {
     fontSize: 12,
     fontWeight: '500',
-    color: '#9CA3AF',
+    color: DS.colors.inkSecondary,
     marginBottom: 4,
   },
   totalOverviewAmount: {
     fontSize: 28,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: DS.colors.ink,
     letterSpacing: -0.6,
   },
   totalOverviewBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    backgroundColor: DS.colors.surface,
+    borderWidth: 1,
+    borderColor: DS.colors.border,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: DS.radius.full,
@@ -1273,7 +1324,7 @@ const styles = StyleSheet.create({
   totalOverviewBadgeText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#FFFFFF',
+    color: DS.colors.ink,
   },
 
   sectionHeaderRow: {
@@ -1578,10 +1629,13 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 8,
     backgroundColor: DS.colors.surfaceSubtle,
+    borderWidth: 1,
+    borderColor: DS.colors.border,
     alignItems: 'center',
   },
   typeOptionActive: {
-    backgroundColor: DS.colors.dark,
+    backgroundColor: DS.colors.activeSurface,
+    borderColor: '#9CA3AF',
   },
   typeOptionText: {
     fontSize: 13,
@@ -1589,8 +1643,34 @@ const styles = StyleSheet.create({
     color: DS.colors.inkSecondary,
   },
   typeOptionTextActive: {
-    color: '#FFFFFF',
+    color: DS.colors.ink,
     fontWeight: '600',
+  },
+  liveCardPreview: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    marginBottom: 14,
+  },
+  livePreviewThumb: {
+    width: 48,
+    height: 48,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  livePreviewName: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  livePreviewBalance: {
+    fontSize: 13,
+    fontWeight: '600',
+    marginTop: 2,
   },
   defaultToggleRow: {
     flexDirection: 'row',
