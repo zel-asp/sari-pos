@@ -1,16 +1,28 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  Modal,
-  View,
-  Text,
-  StyleSheet,
-  Pressable,
+  ActivityIndicator,
   Animated,
-  Platform,
   Dimensions,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from 'react-native';
-import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
-import { FontAwesome5, FontAwesome } from '@expo/vector-icons';
+import {
+  CameraView,
+  scanFromURLAsync,
+  useCameraPermissions,
+  type BarcodeScanningResult,
+  type BarcodeSettings,
+  type BarcodeType,
+  type CameraMountError,
+} from 'expo-camera';
+import * as ImagePicker from 'expo-image-picker';
+import { FontAwesome, FontAwesome5 } from '@expo/vector-icons';
 import { AppButton } from '@/components/ui/app-button';
 
 interface BarcodeScannerModalProps {
@@ -20,8 +32,35 @@ interface BarcodeScannerModalProps {
   title?: string;
 }
 
+const SUPPORTED_BARCODE_TYPES: BarcodeType[] = [
+  'ean13',
+  'ean8',
+  'upc_a',
+  'upc_e',
+  'code128',
+  'code39',
+  'code93',
+  'itf14',
+  'codabar',
+  'qr',
+  'datamatrix',
+  'pdf417',
+  'aztec',
+];
+
+const BARCODE_SCANNER_SETTINGS: BarcodeSettings = {
+  barcodeTypes: SUPPORTED_BARCODE_TYPES,
+};
+
+const ZOOM_LEVELS = [0, 0.2, 0.4] as const;
+const ZOOM_LABELS = ['1×', '1.5×', '2×'] as const;
+
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const SCAN_AREA_SIZE = Math.min(SCREEN_WIDTH * 0.75, 280);
+const SCAN_FRAME_WIDTH = Math.min(SCREEN_WIDTH * 0.84, 310);
+const SCAN_FRAME_HEIGHT = Math.min(SCREEN_WIDTH * 0.56, 210);
+
+const CAN_USE_MODERN_ANDROID_SCANNER =
+  Platform.OS === 'android' && Boolean(CameraView.isModernBarcodeScannerAvailable);
 
 export function BarcodeScannerModal({
   visible,
@@ -32,91 +71,214 @@ export function BarcodeScannerModal({
   const [permission, requestPermission] = useCameraPermissions();
   const [torch, setTorch] = useState(false);
   const [facing, setFacing] = useState<'back' | 'front'>('back');
-  const [scanned, setScanned] = useState(false);
+  const [zoomIndex, setZoomIndex] = useState(0);
+  const [manualCode, setManualCode] = useState('');
+  const [mountError, setMountError] = useState<string | null>(null);
+  const [scanStatusText, setScanStatusText] = useState<string | null>(null);
+  const [scanningPhoto, setScanningPhoto] = useState(false);
+  const [useInlineFallback, setUseInlineFallback] = useState(false);
   const [prevVisible, setPrevVisible] = useState(visible);
 
   if (visible !== prevVisible) {
     setPrevVisible(visible);
     if (visible) {
-      setScanned(false);
+      setMountError(null);
+      setScanStatusText(null);
+      setManualCode('');
+      setUseInlineFallback(false);
+      setZoomIndex(0);
     }
   }
+
+  const scannedRef = useRef(false);
+  const onScanRef = useRef(onScan);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onScanRef.current = onScan;
+  }, [onScan]);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    if (visible) {
+      scannedRef.current = false;
+    }
+  }, [visible]);
 
   // Animated laser scan line
   const [scanAnim] = useState(() => new Animated.Value(0));
 
-  useEffect(() => {
-    if (visible) {
-      // Loop the laser scan animation
-      const animation = Animated.loop(
-        Animated.sequence([
-          Animated.timing(scanAnim, {
-            toValue: 1,
-            duration: 2200,
-            useNativeDriver: Platform.OS !== 'web',
-          }),
-          Animated.timing(scanAnim, {
-            toValue: 0,
-            duration: 2200,
-            useNativeDriver: Platform.OS !== 'web',
-          }),
-        ])
-      );
-      animation.start();
+  const usingModernScanner = CAN_USE_MODERN_ANDROID_SCANNER && !useInlineFallback;
+  const showInlineModal = visible && !usingModernScanner;
 
-      return () => {
-        animation.stop();
-      };
-    }
-  }, [visible, scanAnim]);
+  // Use native Google ML Kit Code Scanner on Android when available
+  useEffect(() => {
+    if (!visible || !usingModernScanner) return;
+
+    let active = true;
+    const subscription = CameraView.onModernBarcodeScanned((result) => {
+      if (!active || scannedRef.current) return;
+      const data = result.data?.trim();
+      if (!data) return;
+      scannedRef.current = true;
+      onScanRef.current(data, result.type || 'barcode');
+      onCloseRef.current();
+    });
+
+    CameraView.launchScanner({
+      barcodeTypes: SUPPORTED_BARCODE_TYPES,
+    }).catch((err: unknown) => {
+      if (!active || scannedRef.current) return;
+      const message =
+        err instanceof Error ? `${err.name} ${err.message}`.toLowerCase() : String(err).toLowerCase();
+      const cancelled = message.includes('cancel');
+      if (cancelled) {
+        onCloseRef.current();
+      } else {
+        setUseInlineFallback(true);
+      }
+    });
+
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, [visible, usingModernScanner]);
+
+  useEffect(() => {
+    if (!showInlineModal) return;
+
+    const animation = Animated.loop(
+      Animated.sequence([
+        Animated.timing(scanAnim, {
+          toValue: 1,
+          duration: 2000,
+          useNativeDriver: Platform.OS !== 'web',
+        }),
+        Animated.timing(scanAnim, {
+          toValue: 0,
+          duration: 2000,
+          useNativeDriver: Platform.OS !== 'web',
+        }),
+      ]),
+    );
+    animation.start();
+
+    return () => {
+      animation.stop();
+    };
+  }, [showInlineModal, scanAnim]);
 
   const handleBarcodeScanned = (result: BarcodeScanningResult) => {
-    if (scanned) return;
+    if (scannedRef.current) return;
     const data = result.data?.trim();
     if (!data) return;
 
-    setScanned(true);
-    onScan(data, result.type);
+    scannedRef.current = true;
+    onScan(data, result.type || 'barcode');
+    onClose();
+  };
+
+  const handleMountError = (event: CameraMountError) => {
+    setMountError(event.message || 'Unable to start camera preview.');
+  };
+
+  const handleScanFromPhoto = async () => {
+    try {
+      setScanningPhoto(true);
+      setScanStatusText(null);
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 1,
+      });
+      if (result.canceled || !result.assets?.[0]?.uri) return;
+
+      const scannedResults = await scanFromURLAsync(
+        result.assets[0].uri,
+        SUPPORTED_BARCODE_TYPES,
+      );
+      const first = scannedResults.find((r) => r.data && r.data.trim().length > 0);
+      if (first) {
+        scannedRef.current = true;
+        onScan(first.data.trim(), first.type || 'barcode');
+        onClose();
+      } else {
+        setScanStatusText('No barcode or QR code detected in that photo.');
+      }
+    } catch {
+      setScanStatusText('Could not read barcode from photo. Try entering it below.');
+    } finally {
+      setScanningPhoto(false);
+    }
+  };
+
+  const handleManualSubmit = () => {
+    const clean = manualCode.trim();
+    if (!clean) return;
+    scannedRef.current = true;
+    onScan(clean, 'manual');
     onClose();
   };
 
   const laserTranslateY = scanAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [0, SCAN_AREA_SIZE - 4],
+    outputRange: [0, SCAN_FRAME_HEIGHT - 4],
   });
+
+  if (!showInlineModal) {
+    return null;
+  }
 
   return (
     <Modal
-      visible={visible}
+      visible={showInlineModal}
       animationType="slide"
       presentationStyle="fullScreen"
       onRequestClose={onClose}
     >
-      <View style={styles.container}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={styles.container}
+      >
         {/* Header Bar */}
         <View style={styles.header}>
           <Pressable onPress={onClose} hitSlop={12} style={styles.closeBtn}>
             <FontAwesome name="times" size={20} color="#ffffff" />
           </Pressable>
-          <Text style={styles.headerTitle}>{title}</Text>
+          <Text style={styles.headerTitle} numberOfLines={1}>
+            {title}
+          </Text>
           <View style={styles.headerActions}>
             <Pressable
+              onPress={() => setZoomIndex((idx) => (idx + 1) % ZOOM_LEVELS.length)}
+              hitSlop={10}
+              style={styles.zoomBtn}
+              accessibilityLabel="Cycle camera zoom"
+            >
+              <Text style={styles.zoomBtnText}>{ZOOM_LABELS[zoomIndex]}</Text>
+            </Pressable>
+            <Pressable
               onPress={() => setTorch((t) => !t)}
-              hitSlop={12}
+              hitSlop={10}
               style={[styles.headerActionBtn, torch && styles.headerActionBtnActive]}
+              accessibilityLabel="Toggle flashlight"
             >
               <FontAwesome5
                 name="bolt"
-                size={16}
+                size={15}
                 color={torch ? '#fbbf24' : '#ffffff'}
               />
             </Pressable>
             <Pressable
               onPress={() => setFacing((f) => (f === 'back' ? 'front' : 'back'))}
-              hitSlop={12}
+              hitSlop={10}
               style={styles.headerActionBtn}
+              accessibilityLabel="Switch camera"
             >
-              <FontAwesome5 name="sync-alt" size={15} color="#ffffff" />
+              <FontAwesome5 name="sync-alt" size={14} color="#ffffff" />
             </Pressable>
           </View>
         </View>
@@ -124,7 +286,10 @@ export function BarcodeScannerModal({
         {/* Camera or Permission Flow */}
         {!permission ? (
           <View style={styles.centered}>
-            <Text style={styles.permissionText}>Loading camera status...</Text>
+            <ActivityIndicator size="large" color="#34d399" />
+            <Text style={[styles.permissionText, { marginTop: 12 }]}>
+              Loading camera status...
+            </Text>
           </View>
         ) : !permission.granted ? (
           <View style={styles.permissionCard}>
@@ -133,7 +298,8 @@ export function BarcodeScannerModal({
             </View>
             <Text style={styles.permissionTitle}>Camera Permission Required</Text>
             <Text style={styles.permissionSubtitle}>
-              Sari POS needs camera access to scan 1D retail barcodes (EAN-13, UPC) and 2D QR codes on grocery items.
+              Sari POS needs camera access to scan 1D retail barcodes (EAN-13, UPC, Code 128) and
+              2D codes (QR, DataMatrix, PDF417).
             </Text>
             <AppButton
               onPress={() => {
@@ -157,40 +323,25 @@ export function BarcodeScannerModal({
             <CameraView
               style={styles.camera}
               facing={facing}
+              autofocus="on"
+              zoom={ZOOM_LEVELS[zoomIndex]}
               enableTorch={torch}
-              barcodeScannerSettings={{
-                barcodeTypes: [
-                  'qr',
-                  'ean13',
-                  'ean8',
-                  'upc_a',
-                  'upc_e',
-                  'code128',
-                  'code39',
-                  'code93',
-                  'datamatrix',
-                  'pdf417',
-                  'aztec',
-                  'itf14',
-                  'codabar',
-                ],
-              }}
-              onBarcodeScanned={scanned ? undefined : handleBarcodeScanned}
+              barcodeScannerSettings={BARCODE_SCANNER_SETTINGS}
+              onBarcodeScanned={handleBarcodeScanned}
+              onMountError={handleMountError}
             />
 
             {/* Dark Mask Overlay around target area */}
-            <View style={styles.maskContainer}>
+            <View pointerEvents="none" style={styles.maskContainer}>
               <View style={styles.maskTop} />
               <View style={styles.maskMiddle}>
                 <View style={styles.maskSide} />
                 <View style={styles.scanTarget}>
-                  {/* Corner Target Markers */}
                   <View style={[styles.corner, styles.cornerTopLeft]} />
                   <View style={[styles.corner, styles.cornerTopRight]} />
                   <View style={[styles.corner, styles.cornerBottomLeft]} />
                   <View style={[styles.corner, styles.cornerBottomRight]} />
 
-                  {/* Animated Scanning Laser */}
                   <Animated.View
                     style={[
                       styles.laserLine,
@@ -202,19 +353,82 @@ export function BarcodeScannerModal({
                 </View>
                 <View style={styles.maskSide} />
               </View>
-              <View style={styles.maskBottom}>
-                <View style={styles.supportedBadge}>
-                  <FontAwesome5 name="barcode" size={14} color="#34d399" style={{ marginRight: 6 }} />
-                  <Text style={styles.supportedText}>Supports 1D Barcodes & 2D QR Codes</Text>
-                </View>
+              <View style={styles.maskBottomFiller} />
+            </View>
+
+            {/* Interactive Controls Panel at Bottom */}
+            <View style={styles.bottomControls}>
+              <View style={styles.supportedBadge}>
+                <FontAwesome5
+                  name="barcode"
+                  size={13}
+                  color="#34d399"
+                  style={{ marginRight: 6 }}
+                />
+                <Text style={styles.supportedText}>1D Barcodes & 2D QR Codes</Text>
+              </View>
+
+              {mountError ? (
+                <Text style={styles.errorText}>{mountError}</Text>
+              ) : scanStatusText ? (
+                <Text style={styles.statusText}>{scanStatusText}</Text>
+              ) : (
                 <Text style={styles.hintText}>
-                  Center the barcode inside the frame to scan automatically
+                  Hold steady about 15 cm away. Tap {ZOOM_LABELS[zoomIndex]} to zoom in on small
+                  barcodes.
                 </Text>
+              )}
+
+              {Platform.OS !== 'web' ? (
+                <Pressable
+                  onPress={() => {
+                    void handleScanFromPhoto();
+                  }}
+                  disabled={scanningPhoto}
+                  style={({ pressed }) => [
+                    styles.photoBtn,
+                    pressed && { opacity: 0.8 },
+                  ]}
+                >
+                  {scanningPhoto ? (
+                    <ActivityIndicator size="small" color="#ffffff" />
+                  ) : (
+                    <FontAwesome5 name="image" size={13} color="#ffffff" />
+                  )}
+                  <Text style={styles.photoBtnText}>
+                    {scanningPhoto ? 'Scanning photo...' : 'Scan from Photo'}
+                  </Text>
+                </Pressable>
+              ) : null}
+
+              <View style={styles.manualRow}>
+                <TextInput
+                  value={manualCode}
+                  onChangeText={setManualCode}
+                  onSubmitEditing={handleManualSubmit}
+                  placeholder="Or type barcode manually..."
+                  placeholderTextColor="#94a3b8"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  returnKeyType="done"
+                  style={styles.manualInput}
+                />
+                <Pressable
+                  onPress={handleManualSubmit}
+                  disabled={!manualCode.trim()}
+                  style={({ pressed }) => [
+                    styles.manualSubmitBtn,
+                    !manualCode.trim() && { opacity: 0.5 },
+                    pressed && { opacity: 0.8 },
+                  ]}
+                >
+                  <Text style={styles.manualSubmitText}>Use</Text>
+                </Pressable>
               </View>
             </View>
           </View>
         )}
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -229,8 +443,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingTop: Platform.OS === 'ios' ? 54 : 20,
-    paddingBottom: 16,
-    paddingHorizontal: 16,
+    paddingBottom: 14,
+    paddingHorizontal: 14,
     backgroundColor: 'rgba(15, 23, 42, 0.95)',
     zIndex: 10,
     borderBottomWidth: 1,
@@ -240,20 +454,36 @@ const styles = StyleSheet.create({
     padding: 8,
   },
   headerTitle: {
-    fontSize: 16,
+    flex: 1,
+    fontSize: 15,
     fontWeight: '800',
     color: '#ffffff',
     letterSpacing: -0.2,
+    marginHorizontal: 8,
   },
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 8,
+  },
+  zoomBtn: {
+    minWidth: 42,
+    height: 36,
+    paddingHorizontal: 8,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  zoomBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#ffffff',
   },
   headerActionBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: 'rgba(255, 255, 255, 0.12)',
     alignItems: 'center',
     justifyContent: 'center',
@@ -325,29 +555,37 @@ const styles = StyleSheet.create({
     bottom: 0,
   },
   maskTop: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.55)',
+    flex: 0.75,
+    backgroundColor: 'rgba(0, 0, 0, 0.52)',
   },
   maskMiddle: {
-    height: SCAN_AREA_SIZE,
+    height: SCAN_FRAME_HEIGHT,
     flexDirection: 'row',
   },
   maskSide: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.55)',
+    backgroundColor: 'rgba(0, 0, 0, 0.52)',
   },
   scanTarget: {
-    width: SCAN_AREA_SIZE,
-    height: SCAN_AREA_SIZE,
+    width: SCAN_FRAME_WIDTH,
+    height: SCAN_FRAME_HEIGHT,
     position: 'relative',
     backgroundColor: 'transparent',
   },
-  maskBottom: {
-    flex: 1.3,
-    backgroundColor: 'rgba(0, 0, 0, 0.55)',
-    alignItems: 'center',
-    paddingTop: 24,
+  maskBottomFiller: {
+    flex: 1.45,
+    backgroundColor: 'rgba(0, 0, 0, 0.58)',
+  },
+  bottomControls: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
     paddingHorizontal: 20,
+    paddingTop: 14,
+    paddingBottom: Platform.OS === 'ios' ? 36 : 22,
+    alignItems: 'center',
+    gap: 10,
   },
   corner: {
     position: 'absolute',
@@ -402,9 +640,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(52, 211, 153, 0.5)',
     paddingHorizontal: 14,
-    paddingVertical: 7,
+    paddingVertical: 6,
     borderRadius: 20,
-    marginBottom: 10,
   },
   supportedText: {
     color: '#34d399',
@@ -412,11 +649,72 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   hintText: {
-    color: '#cbd5e1',
-    fontSize: 13,
+    color: '#e2e8f0',
+    fontSize: 12,
     textAlign: 'center',
     fontWeight: '500',
-    maxWidth: 280,
-    lineHeight: 18,
+    maxWidth: 300,
+    lineHeight: 17,
+  },
+  statusText: {
+    color: '#fbbf24',
+    fontSize: 12,
+    textAlign: 'center',
+    fontWeight: '600',
+    maxWidth: 300,
+  },
+  errorText: {
+    color: '#f87171',
+    fontSize: 12,
+    textAlign: 'center',
+    fontWeight: '600',
+    maxWidth: 300,
+  },
+  photoBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.26)',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  photoBtnText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  manualRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    width: '100%',
+    maxWidth: 340,
+  },
+  manualInput: {
+    flex: 1,
+    height: 42,
+    borderRadius: 10,
+    backgroundColor: 'rgba(15, 23, 42, 0.85)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.25)',
+    paddingHorizontal: 12,
+    fontSize: 14,
+    color: '#ffffff',
+  },
+  manualSubmitBtn: {
+    height: 42,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    backgroundColor: '#059669',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  manualSubmitText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '700',
   },
 });

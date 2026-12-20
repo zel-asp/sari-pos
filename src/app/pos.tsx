@@ -64,6 +64,7 @@ export default function PosSaleScreen() {
   }, []);
   const [page, setPage] = useState(1);
   const [cart, setCart] = useState<CartItem[]>([]);
+  const [qtyDrafts, setQtyDrafts] = useState<Record<number, string>>({});
   const [tenderedInput, setTenderedInput] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
   const [scannerVisible, setScannerVisible] = useState(false);
@@ -174,6 +175,12 @@ export default function PosSaleScreen() {
         return false;
       }
 
+      setQtyDrafts((prev) => {
+        if (!(product.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[product.id];
+        return next;
+      });
       setCart((prev) => {
         const existingIndex = prev.findIndex((i) => i.product.id === product.id);
         if (existingIndex >= 0) {
@@ -198,6 +205,12 @@ export default function PosSaleScreen() {
         return;
       }
 
+      setQtyDrafts((prev) => {
+        if (!(productId in prev)) return prev;
+        const next = { ...prev };
+        delete next[productId];
+        return next;
+      });
       setCart((prev) =>
         prev
           .map((i) => {
@@ -214,12 +227,79 @@ export default function PosSaleScreen() {
     [cart, toast],
   );
 
+  const handleQuantityInputChange = useCallback(
+    (product: Product, rawText: string) => {
+      const cleaned = rawText.replace(/[^0-9]/g, '');
+      setQtyDrafts((prev) => ({ ...prev, [product.id]: cleaned }));
+
+      if (cleaned === '') return;
+
+      const parsed = parseInt(cleaned, 10);
+      if (isNaN(parsed) || parsed === 0) return;
+
+      if (parsed > product.stock_quantity) {
+        const clamped = Math.max(0, product.stock_quantity);
+        toast.warning(
+          'Stock Limit',
+          `Only ${product.stock_quantity} ${product.unit} available.`,
+        );
+        setQtyDrafts((prev) => ({ ...prev, [product.id]: String(clamped) }));
+        if (clamped > 0) {
+          setCart((prev) => {
+            const idx = prev.findIndex((i) => i.product.id === product.id);
+            if (idx >= 0) {
+              const updated = [...prev];
+              updated[idx] = { ...updated[idx], quantity: clamped };
+              return updated;
+            }
+            return [...prev, { product, quantity: clamped }];
+          });
+        }
+        return;
+      }
+
+      setCart((prev) => {
+        const idx = prev.findIndex((i) => i.product.id === product.id);
+        if (idx >= 0) {
+          const updated = [...prev];
+          updated[idx] = { ...updated[idx], quantity: parsed };
+          return updated;
+        }
+        return [...prev, { product, quantity: parsed }];
+      });
+    },
+    [toast],
+  );
+
+  const handleQuantityInputBlur = useCallback(
+    (product: Product) => {
+      const draft = qtyDrafts[product.id];
+      setQtyDrafts((prev) => {
+        if (!(product.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[product.id];
+        return next;
+      });
+      if (draft === '0') {
+        setCart((prev) => prev.filter((i) => i.product.id !== product.id));
+      }
+    },
+    [qtyDrafts],
+  );
+
   const handleRemoveFromCart = useCallback((productId: number) => {
+    setQtyDrafts((prev) => {
+      if (!(productId in prev)) return prev;
+      const next = { ...prev };
+      delete next[productId];
+      return next;
+    });
     setCart((prev) => prev.filter((i) => i.product.id !== productId));
   }, []);
 
   const handleClearCart = useCallback(() => {
     setCart([]);
+    setQtyDrafts({});
     setTenderedInput('');
     setCheckoutSheetVisible(false);
   }, []);
@@ -237,9 +317,19 @@ export default function PosSaleScreen() {
       const q = inputCode.trim();
       if (!q) return;
 
-      let matched = products.find(
-        (p) => p.barcode && p.barcode.trim().toLowerCase() === q.toLowerCase(),
-      );
+      const qLower = q.toLowerCase();
+      const qVariants = new Set<string>([qLower]);
+      if (/^\d{12}$/.test(qLower)) qVariants.add(`0${qLower}`);
+      if (/^0\d{12}$/.test(qLower)) qVariants.add(qLower.slice(1));
+
+      let matched = products.find((p) => {
+        if (!p.barcode) return false;
+        const code = p.barcode.trim().toLowerCase();
+        if (qVariants.has(code)) return true;
+        if (/^0\d{12}$/.test(code) && qVariants.has(code.slice(1))) return true;
+        if (/^\d{12}$/.test(code) && qVariants.has(`0${code}`)) return true;
+        return false;
+      });
       if (!matched) {
         matched = products.find((p) => p.name.trim().toLowerCase() === q.toLowerCase());
       }
@@ -386,10 +476,24 @@ export default function PosSaleScreen() {
                 >
                   <FontAwesome5 name="minus" size={9} color={DS.colors.ink} />
                 </Pressable>
-                <Text style={styles.stepperVal}>{item.quantity}</Text>
+                <TextInput
+                  value={qtyDrafts[item.product.id] ?? String(item.quantity)}
+                  onChangeText={(text) => handleQuantityInputChange(item.product, text)}
+                  onBlur={() => handleQuantityInputBlur(item.product)}
+                  onSubmitEditing={() => handleQuantityInputBlur(item.product)}
+                  keyboardType="number-pad"
+                  selectTextOnFocus
+                  maxLength={5}
+                  style={styles.stepperInput}
+                  accessibilityLabel={`Quantity for ${item.product.name}`}
+                />
                 <Pressable
                   onPress={() => handleUpdateQuantity(item.product.id, 1)}
-                  style={styles.stepperBtn}
+                  style={[
+                    styles.stepperBtn,
+                    item.quantity >= item.product.stock_quantity && { opacity: 0.4 },
+                  ]}
+                  disabled={item.quantity >= item.product.stock_quantity}
                   hitSlop={6}
                 >
                   <FontAwesome5 name="plus" size={9} color={DS.colors.ink} />
@@ -580,16 +684,20 @@ export default function PosSaleScreen() {
                   const isLow = !isOut && item.stock_quantity <= item.minimum_stock;
 
                   return (
-                    <Pressable
-                      onPress={() => handleAddToCart(item)}
-                      disabled={isOut}
-                      style={({ pressed }) => [
+                    <View
+                      style={[
                         styles.productRow,
                         isOut && { opacity: 0.5 },
-                        pressed && { backgroundColor: DS.colors.bg },
                       ]}
                     >
-                      <View style={styles.productInfo}>
+                      <Pressable
+                        onPress={() => handleAddToCart(item)}
+                        disabled={isOut}
+                        style={({ pressed }) => [
+                          styles.productInfoPressable,
+                          pressed && { opacity: 0.7 },
+                        ]}
+                      >
                         <Text style={styles.productName} numberOfLines={1}>
                           {item.name}
                         </Text>
@@ -607,22 +715,67 @@ export default function PosSaleScreen() {
                             {isOut ? 'Out' : `${item.stock_quantity} left`}
                           </Text>
                         </Text>
-                      </View>
+                      </Pressable>
 
                       {inCart ? (
-                        <View style={styles.inCartPill}>
-                          <Text style={styles.inCartText}>×{inCart.quantity}</Text>
+                        <View style={styles.inlineStepper}>
+                          <Pressable
+                            onPress={() => handleUpdateQuantity(item.id, -1)}
+                            style={({ pressed }) => [
+                              styles.inlineStepperBtn,
+                              pressed && { opacity: 0.7 },
+                            ]}
+                            hitSlop={6}
+                            accessibilityLabel={`Decrease quantity of ${item.name}`}
+                          >
+                            <FontAwesome5 name="minus" size={10} color={DS.colors.ink} />
+                          </Pressable>
+
+                          <TextInput
+                            value={qtyDrafts[item.id] ?? String(inCart.quantity)}
+                            onChangeText={(text) => handleQuantityInputChange(item, text)}
+                            onBlur={() => handleQuantityInputBlur(item)}
+                            onSubmitEditing={() => handleQuantityInputBlur(item)}
+                            keyboardType="number-pad"
+                            selectTextOnFocus
+                            maxLength={5}
+                            style={styles.inlineStepperInput}
+                            accessibilityLabel={`Quantity for ${item.name}`}
+                          />
+
+                          <Pressable
+                            onPress={() => handleAddToCart(item)}
+                            disabled={inCart.quantity >= item.stock_quantity}
+                            style={({ pressed }) => [
+                              styles.inlineStepperBtn,
+                              inCart.quantity >= item.stock_quantity && { opacity: 0.4 },
+                              pressed && { opacity: 0.7 },
+                            ]}
+                            hitSlop={6}
+                            accessibilityLabel={`Increase quantity of ${item.name}`}
+                          >
+                            <FontAwesome5 name="plus" size={10} color={DS.colors.ink} />
+                          </Pressable>
                         </View>
                       ) : (
-                        <View style={styles.addCircle}>
+                        <Pressable
+                          onPress={() => handleAddToCart(item)}
+                          disabled={isOut}
+                          style={({ pressed }) => [
+                            styles.addCircle,
+                            pressed && { opacity: 0.7 },
+                          ]}
+                          hitSlop={6}
+                          accessibilityLabel={`Add ${item.name}`}
+                        >
                           <FontAwesome5
                             name="plus"
                             size={11}
                             color={isOut ? DS.colors.inkMuted : DS.colors.ink}
                           />
-                        </View>
+                        </Pressable>
                       )}
-                    </Pressable>
+                    </View>
                   );
                 }}
               />
@@ -922,9 +1075,38 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     marginBottom: 8,
   },
-  productInfo: {
+  productInfoPressable: {
     flex: 1,
     marginRight: 12,
+  },
+  inlineStepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: DS.colors.surfaceSubtle,
+    borderWidth: 1,
+    borderColor: DS.colors.border,
+    borderRadius: 10,
+    padding: 3,
+    gap: 2,
+  },
+  inlineStepperBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 7,
+    backgroundColor: DS.colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  inlineStepperInput: {
+    minWidth: 34,
+    maxWidth: 52,
+    height: 30,
+    paddingHorizontal: 4,
+    paddingVertical: 0,
+    textAlign: 'center',
+    fontSize: 13,
+    fontWeight: '700',
+    color: DS.colors.ink,
   },
   productName: {
     fontSize: 14,
@@ -1164,11 +1346,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stepperVal: {
+  stepperInput: {
+    minWidth: 32,
+    maxWidth: 48,
+    height: 26,
+    paddingHorizontal: 3,
+    paddingVertical: 0,
     fontSize: 13,
-    fontWeight: '600',
+    fontWeight: '700',
     color: DS.colors.ink,
-    minWidth: 26,
     textAlign: 'center',
   },
   removeBtn: {
