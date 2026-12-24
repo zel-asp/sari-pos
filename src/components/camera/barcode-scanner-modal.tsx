@@ -4,7 +4,6 @@ import {
   Animated,
   Dimensions,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -12,6 +11,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { AppModal } from '@/components/ui/app-modal';
 import {
   CameraView,
   scanFromURLAsync,
@@ -233,7 +233,7 @@ export function BarcodeScannerModal({
   }
 
   return (
-    <Modal
+    <AppModal
       visible={showInlineModal}
       animationType="slide"
       presentationStyle="fullScreen"
@@ -429,7 +429,7 @@ export function BarcodeScannerModal({
           </View>
         )}
       </KeyboardAvoidingView>
-    </Modal>
+    </AppModal>
   );
 }
 

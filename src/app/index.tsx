@@ -1,20 +1,4 @@
-import { AppLayout } from "@/components/navigation/app-layout";
-import { AppButton } from "@/components/ui/app-button";
-import { Skeleton } from "@/components/ui/skeleton";
-import { useOffline } from "@/components/offline/offline-provider";
-import { DS } from "@/constants/design-system";
-import { DashboardRepository } from "@/database/repositories/dashboard-repository";
-import { ProductRepository } from "@/database/repositories/product-repository";
-import { supabase } from "@/lib/supabase";
-import {
-  type DashboardPeriod,
-  type DashboardSummary,
-  type Product,
-} from "@/types/database";
-import { formatPHP } from "@/utils/currency";
-import { FontAwesome5 } from "@expo/vector-icons";
-import { router, Stack, useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -23,60 +7,62 @@ import {
   StyleSheet,
   Text,
   View,
-} from "react-native";
+} from 'react-native';
+import { FontAwesome5 } from '@expo/vector-icons';
+import { router, Stack, useFocusEffect } from 'expo-router';
+import { AppLayout } from '@/components/navigation/app-layout';
+import { useOffline } from '@/components/offline/offline-provider';
+import { useAppSettings } from '@/components/settings/app-settings-provider';
+import { FadeInCard, ScalePressable } from '@/components/ui/motion';
+import { Skeleton } from '@/components/ui/skeleton';
+import { DS } from '@/constants/design-system';
+import { DashboardRepository } from '@/database/repositories/dashboard-repository';
+import { ProductRepository } from '@/database/repositories/product-repository';
+import { supabase } from '@/lib/supabase';
+import {
+  type DashboardPeriod,
+  type DashboardSummary,
+  type Product,
+} from '@/types/database';
+import { formatPHP } from '@/utils/currency';
 
 const PERIODS: { value: DashboardPeriod; label: string }[] = [
-  { value: "today", label: "Today" },
-  { value: "week", label: "Week" },
-  { value: "month", label: "Month" },
+  { value: 'today', label: 'Today' },
+  { value: 'week', label: 'Week' },
+  { value: 'month', label: 'Month' },
 ];
 
 export default function DashboardScreen() {
   const { syncVersion } = useOffline();
+  const { settings, colors } = useAppSettings();
   const [loading, setLoading] = useState(true);
   const [filtering, setFiltering] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const hasLoadedOnceRef = useRef(false);
-  const [storeName, setStoreName] = useState("My Sari-Sari Store");
   const [products, setProducts] = useState<Product[]>([]);
-  const [period, setPeriod] = useState<DashboardPeriod>("today");
+  const [period, setPeriod] = useState<DashboardPeriod>('today');
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [showBreakdown, setShowBreakdown] = useState(false);
 
   const isFetchingRef = useRef(false);
-
-  const fetchStoreName = async (): Promise<string> => {
-    try {
-      const { data } = await supabase
-        .from("store_settings")
-        .select("value")
-        .eq("key", "store_name")
-        .maybeSingle();
-      return data?.value || "My Sari-Sari Store";
-    } catch {
-      return "My Sari-Sari Store";
-    }
-  };
+  const hasLoadedOnceRef = useRef(false);
 
   const fetchDashboardData = useCallback(
     async (
       targetPeriod: DashboardPeriod,
-      mode: "initial" | "refresh" | "silent" = "silent",
+      mode: 'initial' | 'refresh' | 'silent' = 'silent',
     ) => {
-      if (isFetchingRef.current && mode === "silent") return;
+      if (isFetchingRef.current && mode === 'silent') return;
       isFetchingRef.current = true;
-      if (mode === "refresh") setRefreshing(true);
+      if (mode === 'refresh') setRefreshing(true);
       try {
-        const [name, allProducts, summaryData] = await Promise.all([
-          fetchStoreName(),
-          ProductRepository.getAll({ status: "all" }),
+        const [allProducts, summaryData] = await Promise.all([
+          ProductRepository.getAll({ status: 'all' }),
           DashboardRepository.getSummary(targetPeriod),
         ]);
-        if (name) setStoreName(name);
         setProducts(allProducts);
         setSummary(summaryData);
       } catch (err) {
-        console.error("[Dashboard] Error loading data:", err);
+        console.error('[Dashboard] Error loading data:', err);
       } finally {
         isFetchingRef.current = false;
         setLoading(false);
@@ -89,22 +75,22 @@ export default function DashboardScreen() {
   useEffect(() => {
     let active = true;
     if (hasLoadedOnceRef.current) {
-      setFiltering(true);
+      Promise.resolve().then(() => {
+        if (active) setFiltering(true);
+      });
     }
     const run = async () => {
       try {
-        const [name, allProducts, summaryData] = await Promise.all([
-          fetchStoreName(),
-          ProductRepository.getAll({ status: "all" }),
+        const [allProducts, summaryData] = await Promise.all([
+          ProductRepository.getAll({ status: 'all' }),
           DashboardRepository.getSummary(period),
         ]);
         if (!active) return;
         hasLoadedOnceRef.current = true;
-        if (name) setStoreName(name);
         setProducts(allProducts);
         setSummary(summaryData);
       } catch (err) {
-        console.error("[Dashboard] Error loading data:", err);
+        console.error('[Dashboard] Error loading data:', err);
       } finally {
         if (active) {
           hasLoadedOnceRef.current = true;
@@ -131,67 +117,25 @@ export default function DashboardScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      fetchDashboardDataRef.current(periodRef.current, "silent");
+      fetchDashboardDataRef.current(periodRef.current, 'silent');
     }, []),
   );
 
-  // Supabase Real-time sync
   useEffect(() => {
     const channelId = `dashboard-live-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
-    const reload = () =>
-      fetchDashboardDataRef.current(periodRef.current, "silent");
+    const reload = () => fetchDashboardDataRef.current(periodRef.current, 'silent');
     const channel = supabase
       .channel(channelId)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "sales" },
-        reload,
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "sale_items" },
-        reload,
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "products" },
-        reload,
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "stock_movements" },
-        reload,
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "customers" },
-        reload,
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "credit_transactions" },
-        reload,
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "credit_transaction_items" },
-        reload,
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "customer_payments" },
-        reload,
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "expenses" },
-        reload,
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "store_settings" },
-        reload,
-      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'sales' }, reload)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'sale_items' }, reload)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, reload)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'stock_movements' }, reload)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'customers' }, reload)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'credit_transactions' }, reload)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'credit_transaction_items' }, reload)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'customer_payments' }, reload)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'expenses' }, reload)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'store_settings' }, reload)
       .subscribe();
 
     return () => {
@@ -200,70 +144,53 @@ export default function DashboardScreen() {
   }, []);
 
   const handleRefresh = useCallback(() => {
-    fetchDashboardData(period, "refresh");
+    fetchDashboardData(period, 'refresh');
   }, [fetchDashboardData, period]);
 
-  const totalProducts = products.length;
+  const activeProducts = useMemo(
+    () => products.filter((p) => Number(p.is_active) !== 0),
+    [products],
+  );
+  const categoryCount = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of activeProducts) {
+      if (p.category) set.add(p.category);
+    }
+    return set.size;
+  }, [activeProducts]);
+
   const restockItems = useMemo(() => {
-    const out = products.filter((p) => p.stock_quantity <= 0);
-    const low = products.filter(
+    const out = activeProducts.filter((p) => p.stock_quantity <= 0);
+    const low = activeProducts.filter(
       (p) => p.stock_quantity > 0 && p.stock_quantity <= p.minimum_stock,
     );
     return [...out, ...low];
-  }, [products]);
+  }, [activeProducts]);
 
   const netProfit = summary?.estimatedNetProfit ?? 0;
   const isProfitPositive = netProfit >= 0;
 
+  const updatedLabel = useMemo(() => {
+    const d = new Date();
+    return `Updated ${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
+  }, []);
+
   const renderSkeleton = () => (
     <View style={styles.skeletonWrap}>
-      <Skeleton
-        width="100%"
-        height={40}
-        borderRadius={10}
-        style={{ marginBottom: 16 }}
-      />
-      <View style={styles.heroCard}>
-        <View style={styles.heroTopRow}>
-          <Skeleton width={100} height={14} borderRadius={4} />
-          <Skeleton width={90} height={24} borderRadius={999} />
-        </View>
-        <Skeleton
-          width={180}
-          height={36}
-          borderRadius={6}
-          style={{ marginBottom: 20 }}
-        />
-        <View style={styles.heroDivider} />
-        <View style={styles.heroSplitRow}>
-          <View style={{ flex: 1 }}>
-            <Skeleton
-              width={70}
-              height={12}
-              borderRadius={4}
-              style={{ marginBottom: 6 }}
-            />
-            <Skeleton width={100} height={20} borderRadius={4} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Skeleton
-              width={70}
-              height={12}
-              borderRadius={4}
-              style={{ marginBottom: 6 }}
-            />
-            <Skeleton width={100} height={20} borderRadius={4} />
-          </View>
-        </View>
-      </View>
+      <Skeleton width="100%" height={42} borderRadius={12} style={{ marginBottom: 16 }} />
+      <Skeleton width="100%" height={190} borderRadius={22} style={{ marginBottom: 16 }} />
       <View style={styles.quickRow}>
-        <Skeleton height={44} borderRadius={10} style={{ flex: 1.3 }} />
-        <Skeleton height={44} borderRadius={10} style={{ flex: 1 }} />
-        <Skeleton height={44} borderRadius={10} style={{ flex: 1 }} />
+        <Skeleton height={48} borderRadius={14} style={{ flex: 1.4 }} />
+        <Skeleton height={48} borderRadius={14} style={{ flex: 1 }} />
+        <Skeleton height={48} borderRadius={14} style={{ flex: 1 }} />
       </View>
-      <View style={styles.snapshotRow}>
-        <Skeleton height={92} borderRadius={14} style={{ flex: 1 }} />
-        <Skeleton height={92} borderRadius={14} style={{ flex: 1 }} />
+      <View style={styles.bentoRow}>
+        <Skeleton height={122} borderRadius={18} style={styles.bentoHalf} />
+        <Skeleton height={122} borderRadius={18} style={styles.bentoHalf} />
+      </View>
+      <View style={styles.bentoRow}>
+        <Skeleton height={122} borderRadius={18} style={styles.bentoHalf} />
+        <Skeleton height={122} borderRadius={18} style={styles.bentoHalf} />
       </View>
     </View>
   );
@@ -271,16 +198,18 @@ export default function DashboardScreen() {
   return (
     <>
       <Stack.Screen options={{ headerShown: false }} />
-      <AppLayout activeTab="dashboard" title={storeName}>
+      <AppLayout activeTab="dashboard" title={settings.storeName}>
         <ScrollView
-          style={styles.container}
+          style={[styles.container, { backgroundColor: colors.bg }]}
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
+          scrollEventThrottle={16}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
               onRefresh={handleRefresh}
-              colors={[DS.colors.primary]}
+              colors={[colors.primary]}
+              tintColor={colors.primary}
             />
           }
         >
@@ -289,340 +218,549 @@ export default function DashboardScreen() {
               renderSkeleton()
             ) : (
               <>
-                {/* Period Segmented Control */}
-                <View style={styles.segmentedTrack}>
-                  {PERIODS.map((p) => {
-                    const active = period === p.value;
-                    return (
-                      <Pressable
-                        key={p.value}
-                        onPress={() => {
-                          if (period !== p.value) {
-                            setPeriod(p.value);
-                          }
-                        }}
-                        style={[
-                          styles.segmentBtn,
-                          active && styles.segmentBtnActive,
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.segmentText,
-                            active && styles.segmentTextActive,
+                {/* Period Switcher */}
+                <FadeInCard delay={0}>
+                  <View
+                    style={[
+                      styles.segmentedTrack,
+                      {
+                        backgroundColor: colors.surface,
+                        borderColor: colors.border,
+                      },
+                    ]}
+                  >
+                    {PERIODS.map((p) => {
+                      const active = period === p.value;
+                      return (
+                        <Pressable
+                          key={p.value}
+                          onPress={() => {
+                            if (period !== p.value) setPeriod(p.value);
+                          }}
+                          style={({ pressed }) => [
+                            styles.segmentBtn,
+                            active && { backgroundColor: colors.primary },
+                            pressed && !active && { opacity: 0.7 },
                           ]}
                         >
-                          {p.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
+                          <Text
+                            style={[
+                              styles.segmentText,
+                              { color: active ? '#FFFFFF' : colors.inkSecondary },
+                              active && styles.segmentTextActive,
+                            ]}
+                          >
+                            {p.label}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
 
-                {filtering ? (
+                  {filtering ? (
+                    <View style={styles.filteringRow}>
+                      <ActivityIndicator size="small" color={colors.primary} />
+                      <Text style={[styles.filteringText, { color: colors.inkSecondary }]}>
+                        Updating summary...
+                      </Text>
+                    </View>
+                  ) : null}
+                </FadeInCard>
+
+                {/* Cash Received Hero Card */}
+                <FadeInCard delay={50}>
                   <View
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      gap: 8,
-                      marginBottom: 10,
-                    }}
+                    style={[
+                      styles.heroCard,
+                      { backgroundColor: colors.primary },
+                    ]}
                   >
-                    <ActivityIndicator size="small" color={DS.colors.inkSecondary} />
-                    <Text
-                      style={{
-                        fontSize: 12,
-                        fontWeight: "500",
-                        color: DS.colors.inkSecondary,
-                      }}
-                    >
-                      Updating summary...
-                    </Text>
-                  </View>
-                ) : null}
+                    <View pointerEvents="none" style={styles.heroDecorCircleLg} />
+                    <View pointerEvents="none" style={styles.heroDecorCircleSm} />
 
-                {/* Primary Cash Summary Card */}
-                <View style={styles.heroCard}>
-                  <View style={styles.heroTopRow}>
-                    <Text style={styles.heroLabel}>Cash Received</Text>
-                    <View
-                      style={[
-                        styles.netPill,
-                        isProfitPositive
-                          ? styles.netPillPositive
-                          : styles.netPillNegative,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.netPillText,
-                          isProfitPositive
-                            ? styles.netPillTextPositive
-                            : styles.netPillTextNegative,
-                        ]}
-                      >
-                        Net {isProfitPositive ? "+" : ""}
-                        {formatPHP(netProfit)}
-                      </Text>
-                    </View>
-                  </View>
-
-                  <Text style={styles.heroAmount}>
-                    {summary ? formatPHP(summary.totalCashReceived) : "₱0.00"}
-                  </Text>
-
-                  <View style={styles.heroDivider} />
-
-                  <View style={styles.heroSplitRow}>
-                    <View style={styles.heroSplitCol}>
-                      <Text style={styles.splitLabel}>Cash Sales</Text>
-                      <Text style={styles.splitValue}>
-                        {summary ? formatPHP(summary.cashSalesAmount) : "₱0.00"}
-                      </Text>
-                    </View>
-                    <View style={styles.verticalDivider} />
-                    <View style={[styles.heroSplitCol, { paddingLeft: 16 }]}>
-                      <Text style={styles.splitLabel}>Utang (Paid)</Text>
-                      <Text style={styles.splitValue}>
-                        {summary
-                          ? formatPHP(summary.repaymentsAmount)
-                          : "₱0.00"}
-                      </Text>
-                    </View>
-                  </View>
-
-                  {/* Collapsible Profit Breakdown */}
-                  <Pressable
-                    onPress={() => setShowBreakdown((prev) => !prev)}
-                    style={styles.breakdownToggle}
-                  >
-                    <Text style={styles.breakdownToggleText}>
-                      Profit breakdown
-                    </Text>
-                    <FontAwesome5
-                      name={showBreakdown ? "chevron-up" : "chevron-down"}
-                      size={11}
-                      color={DS.colors.inkMuted}
-                    />
-                  </Pressable>
-
-                  {showBreakdown && summary && (
-                    <View style={styles.breakdownBody}>
-                      <View style={styles.breakdownRow}>
-                        <Text style={styles.breakdownLabel}>Revenue</Text>
-                        <Text style={styles.breakdownVal}>
-                          {formatPHP(summary.salesRevenue)}
-                        </Text>
-                      </View>
-                      <View style={styles.breakdownRow}>
-                        <Text style={styles.breakdownLabel}>Cost of Goods</Text>
-                        <Text style={styles.breakdownValMuted}>
-                          −{formatPHP(summary.costOfGoodsSold)}
-                        </Text>
-                      </View>
-                      <View style={styles.breakdownRow}>
-                        <Text style={styles.breakdownLabel}>Expenses</Text>
-                        <Text style={styles.breakdownValMuted}>
-                          −{formatPHP(summary.operatingExpenses)}
-                        </Text>
-                      </View>
-                      <View style={styles.breakdownRow}>
-                        <Text style={styles.breakdownLabel}>Losses</Text>
+                    <View style={styles.heroInner}>
+                      <View style={styles.heroTopRow}>
                         <Text
                           style={[
-                            styles.breakdownValMuted,
-                            summary.inventoryLosses > 0 && {
-                              color: DS.colors.danger,
+                            styles.heroLabel,
+                            { color: 'rgba(255, 255, 255, 0.88)' },
+                          ]}
+                        >
+                          Cash Received
+                        </Text>
+                        <View
+                          style={[
+                            styles.netPill,
+                            { backgroundColor: '#FFFFFF' },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.netPillText,
+                              {
+                                color: isProfitPositive
+                                  ? colors.success
+                                  : colors.danger,
+                              },
+                            ]}
+                          >
+                            Net {isProfitPositive ? '+' : ''}
+                            {formatPHP(netProfit)}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <Text style={[styles.heroAmount, { color: '#FFFFFF' }]}>
+                        {summary ? formatPHP(summary.totalCashReceived) : '₱0.00'}
+                      </Text>
+
+                      <View
+                        style={[
+                          styles.heroDivider,
+                          { backgroundColor: 'rgba(255, 255, 255, 0.22)' },
+                        ]}
+                      />
+
+                      <View style={styles.heroSplitRow}>
+                        <View style={styles.heroSplitCol}>
+                          <Text
+                            style={[
+                              styles.splitLabel,
+                              { color: 'rgba(255, 255, 255, 0.82)' },
+                            ]}
+                          >
+                            Cash Sales
+                          </Text>
+                          <Text style={[styles.splitValue, { color: '#FFFFFF' }]}>
+                            {summary ? formatPHP(summary.cashSalesAmount) : '₱0.00'}
+                          </Text>
+                        </View>
+                        <View
+                          style={[
+                            styles.heroVertDivider,
+                            { backgroundColor: 'rgba(255, 255, 255, 0.22)' },
+                          ]}
+                        />
+                        <View style={[styles.heroSplitCol, { paddingLeft: 16 }]}>
+                          <Text
+                            style={[
+                              styles.splitLabel,
+                              { color: 'rgba(255, 255, 255, 0.82)' },
+                            ]}
+                          >
+                            Utang Paid
+                          </Text>
+                          <Text style={[styles.splitValue, { color: '#FFFFFF' }]}>
+                            {summary ? formatPHP(summary.repaymentsAmount) : '₱0.00'}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <Pressable
+                        onPress={() => setShowBreakdown((prev) => !prev)}
+                        style={[
+                          styles.breakdownToggle,
+                          { borderTopColor: 'rgba(255, 255, 255, 0.2)' },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.breakdownToggleText,
+                            { color: 'rgba(255, 255, 255, 0.92)' },
+                          ]}
+                        >
+                          Profit breakdown
+                        </Text>
+                        <FontAwesome5
+                          name={showBreakdown ? 'chevron-up' : 'chevron-down'}
+                          size={10}
+                          color="rgba(255, 255, 255, 0.88)"
+                        />
+                      </Pressable>
+
+                      {showBreakdown && summary ? (
+                        <View style={styles.breakdownBody}>
+                          <View style={styles.breakdownRow}>
+                            <Text
+                              style={[
+                                styles.breakdownLabel,
+                                { color: 'rgba(255, 255, 255, 0.84)' },
+                              ]}
+                            >
+                              Revenue
+                            </Text>
+                            <Text style={[styles.breakdownVal, { color: '#FFFFFF' }]}>
+                              {formatPHP(summary.salesRevenue)}
+                            </Text>
+                          </View>
+                          <View style={styles.breakdownRow}>
+                            <Text
+                              style={[
+                                styles.breakdownLabel,
+                                { color: 'rgba(255, 255, 255, 0.84)' },
+                              ]}
+                            >
+                              Cost of Goods
+                            </Text>
+                            <Text
+                              style={[
+                                styles.breakdownValMuted,
+                                { color: 'rgba(255, 255, 255, 0.92)' },
+                              ]}
+                            >
+                              −{formatPHP(summary.costOfGoodsSold)}
+                            </Text>
+                          </View>
+                          <View style={styles.breakdownRow}>
+                            <Text
+                              style={[
+                                styles.breakdownLabel,
+                                { color: 'rgba(255, 255, 255, 0.84)' },
+                              ]}
+                            >
+                              Expenses
+                            </Text>
+                            <Text
+                              style={[
+                                styles.breakdownValMuted,
+                                { color: 'rgba(255, 255, 255, 0.92)' },
+                              ]}
+                            >
+                              −{formatPHP(summary.operatingExpenses)}
+                            </Text>
+                          </View>
+                          <View style={styles.breakdownRow}>
+                            <Text
+                              style={[
+                                styles.breakdownLabel,
+                                { color: 'rgba(255, 255, 255, 0.84)' },
+                              ]}
+                            >
+                              Losses
+                            </Text>
+                            <Text
+                              style={[
+                                styles.breakdownValMuted,
+                                {
+                                  color:
+                                    summary.inventoryLosses > 0
+                                      ? '#FEE2E2'
+                                      : 'rgba(255, 255, 255, 0.92)',
+                                },
+                              ]}
+                            >
+                              −{formatPHP(summary.inventoryLosses)}
+                            </Text>
+                          </View>
+                        </View>
+                      ) : null}
+                    </View>
+                  </View>
+                </FadeInCard>
+
+                {/* Quick Actions Strip */}
+                <FadeInCard delay={100}>
+                  <View style={styles.quickRow}>
+                    <ScalePressable
+                      onPress={() => router.push('/pos')}
+                      style={[styles.quickPrimary, { backgroundColor: colors.primary }]}
+                    >
+                      <FontAwesome5 name="cash-register" size={13} color="#FFFFFF" />
+                      <Text style={styles.quickPrimaryText}>New Sale</Text>
+                    </ScalePressable>
+
+                    <ScalePressable
+                      onPress={() => router.push('/utang/new')}
+                      style={[
+                        styles.quickSecondary,
+                        { backgroundColor: colors.surface, borderColor: colors.border },
+                      ]}
+                    >
+                      <FontAwesome5 name="plus" size={11} color={colors.primary} />
+                      <Text style={[styles.quickSecondaryText, { color: colors.ink }]}>
+                        Utang
+                      </Text>
+                    </ScalePressable>
+
+                    <ScalePressable
+                      onPress={() => router.push('/products/new')}
+                      style={[
+                        styles.quickSecondary,
+                        { backgroundColor: colors.surface, borderColor: colors.border },
+                      ]}
+                    >
+                      <FontAwesome5 name="plus" size={11} color={colors.primary} />
+                      <Text style={[styles.quickSecondaryText, { color: colors.ink }]}>
+                        Product
+                      </Text>
+                    </ScalePressable>
+                  </View>
+                </FadeInCard>
+
+                {/* 2x2 Bento KPI Grid */}
+                <FadeInCard delay={150}>
+                  <View style={styles.sectionHeaderRow}>
+                    <Text style={[styles.sectionTitle, { color: colors.ink }]}>
+                      Store Overview
+                    </Text>
+                    <Pressable onPress={() => router.push('/overview')} hitSlop={8}>
+                      <Text style={[styles.sectionLink, { color: colors.primary }]}>
+                        Analytics →
+                      </Text>
+                    </Pressable>
+                  </View>
+
+                  <View style={styles.bentoRow}>
+                    <ScalePressable
+                      onPress={() => router.push('/inventory')}
+                      style={[
+                        styles.bentoCard,
+                        { backgroundColor: colors.surface, borderColor: colors.border },
+                      ]}
+                    >
+                      <View style={styles.bentoTop}>
+                        <View style={[styles.bentoIcon, { backgroundColor: colors.primarySoft }]}>
+                          <FontAwesome5 name="boxes" size={13} color={colors.primary} />
+                        </View>
+                        <Text
+                          style={[styles.bentoLabel, { color: colors.inkSecondary }]}
+                          numberOfLines={1}
+                        >
+                          Products
+                        </Text>
+                      </View>
+                      <Text style={[styles.bentoValue, { color: colors.ink }]}>
+                        {activeProducts.length}
+                      </Text>
+                      <Text style={[styles.bentoFoot, { color: colors.inkMuted }]}>
+                        {updatedLabel}
+                      </Text>
+                    </ScalePressable>
+
+                    <ScalePressable
+                      onPress={() => router.push('/inventory')}
+                      style={[
+                        styles.bentoCard,
+                        { backgroundColor: colors.surface, borderColor: colors.border },
+                      ]}
+                    >
+                      <View style={styles.bentoTop}>
+                        <View
+                          style={[
+                            styles.bentoIcon,
+                            { backgroundColor: colors.surfaceSubtle },
+                          ]}
+                        >
+                          <FontAwesome5
+                            name="tags"
+                            size={12}
+                            color={colors.inkSecondary}
+                          />
+                        </View>
+                        <Text
+                          style={[styles.bentoLabel, { color: colors.inkSecondary }]}
+                          numberOfLines={1}
+                        >
+                          Categories
+                        </Text>
+                      </View>
+                      <Text style={[styles.bentoValue, { color: colors.ink }]}>
+                        {categoryCount}
+                      </Text>
+                      <Text style={[styles.bentoFoot, { color: colors.inkMuted }]}>
+                        Active groups
+                      </Text>
+                    </ScalePressable>
+                  </View>
+
+                  <View style={[styles.bentoRow, { marginBottom: 14 }]}>
+                    <ScalePressable
+                      onPress={() => router.push('/utang/index')}
+                      style={[
+                        styles.bentoCard,
+                        { backgroundColor: colors.surface, borderColor: colors.border },
+                      ]}
+                    >
+                      <View style={styles.bentoTop}>
+                        <View style={[styles.bentoIcon, { backgroundColor: colors.dangerSoft }]}>
+                          <FontAwesome5 name="book-open" size={12} color={colors.danger} />
+                        </View>
+                        <Text
+                          style={[styles.bentoLabel, { color: colors.inkSecondary }]}
+                          numberOfLines={1}
+                        >
+                          Unpaid Utang
+                        </Text>
+                      </View>
+                      <Text
+                        style={[
+                          styles.bentoValue,
+                          {
+                            color:
+                              (summary?.totalOutstandingUtang ?? 0) > 0
+                                ? colors.danger
+                                : colors.ink,
+                          },
+                        ]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                      >
+                        {summary ? formatPHP(summary.totalOutstandingUtang) : '₱0.00'}
+                      </Text>
+                      <Text style={[styles.bentoFoot, { color: colors.inkMuted }]}>
+                        {summary?.unpaidCustomersCount ?? 0} unpaid
+                      </Text>
+                    </ScalePressable>
+
+                    <ScalePressable
+                      onPress={() => router.push('/inventory')}
+                      style={[
+                        styles.bentoCard,
+                        { backgroundColor: colors.surface, borderColor: colors.border },
+                      ]}
+                    >
+                      <View style={styles.bentoTop}>
+                        <View
+                          style={[
+                            styles.bentoIcon,
+                            {
+                              backgroundColor:
+                                restockItems.length > 0
+                                  ? colors.warningSoft
+                                  : colors.successSoft,
                             },
                           ]}
                         >
-                          −{formatPHP(summary.inventoryLosses)}
+                          <FontAwesome5
+                            name={
+                              restockItems.length > 0
+                                ? 'exclamation-triangle'
+                                : 'check-circle'
+                            }
+                            size={12}
+                            color={
+                              restockItems.length > 0 ? colors.warning : colors.success
+                            }
+                          />
+                        </View>
+                        <Text
+                          style={[styles.bentoLabel, { color: colors.inkSecondary }]}
+                          numberOfLines={1}
+                        >
+                          Low Stock
                         </Text>
                       </View>
-                    </View>
-                  )}
-                </View>
-
-                {/* Quick Actions Strip */}
-                <View style={styles.quickRow}>
-                  <Pressable
-                    onPress={() => router.push("/pos")}
-                    style={({ pressed }) => [
-                      styles.quickPrimary,
-                      pressed && { opacity: 0.85 },
-                    ]}
-                  >
-                    <FontAwesome5
-                      name="cash-register"
-                      size={13}
-                      color="#FFFFFF"
-                    />
-                    <Text style={styles.quickPrimaryText}>New Sale</Text>
-                  </Pressable>
-
-                  <Pressable
-                    onPress={() => router.push("/utang/new")}
-                    style={({ pressed }) => [
-                      styles.quickSecondary,
-                      pressed && { opacity: 0.75 },
-                    ]}
-                  >
-                    <FontAwesome5 name="plus" size={11} color={DS.colors.ink} />
-                    <Text style={styles.quickSecondaryText}>Utang</Text>
-                  </Pressable>
-
-                  <Pressable
-                    onPress={() => router.push("/products/new")}
-                    style={({ pressed }) => [
-                      styles.quickSecondary,
-                      pressed && { opacity: 0.75 },
-                    ]}
-                  >
-                    <FontAwesome5 name="plus" size={11} color={DS.colors.ink} />
-                    <Text style={styles.quickSecondaryText}>Product</Text>
-                  </Pressable>
-                </View>
-
-                {/* Store Snapshot — 2 Minimal Cards */}
-                <View style={styles.snapshotRow}>
-                  <Pressable
-                    onPress={() => router.push("/utang/index")}
-                    style={({ pressed }) => [
-                      styles.snapshotCard,
-                      pressed && { opacity: 0.75 },
-                    ]}
-                  >
-                    <Text style={styles.snapshotLabel}>Unpaid Utang</Text>
-                    <Text
-                      style={[
-                        styles.snapshotValue,
-                        (summary?.totalOutstandingUtang ?? 0) > 0 && {
-                          color: DS.colors.danger,
-                        },
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {summary
-                        ? formatPHP(summary.totalOutstandingUtang)
-                        : "₱0.00"}
-                    </Text>
-                    <Text style={styles.snapshotCaption}>
-                      {summary?.unpaidCustomersCount ?? 0} unpaid
-                    </Text>
-                  </Pressable>
-
-                  <Pressable
-                    onPress={() => router.push("/inventory")}
-                    style={({ pressed }) => [
-                      styles.snapshotCard,
-                      pressed && { opacity: 0.75 },
-                    ]}
-                  >
-                    <Text style={styles.snapshotLabel}>Inventory</Text>
-                    <Text style={styles.snapshotValue} numberOfLines={1}>
-                      {totalProducts} items
-                    </Text>
-                    <Text
-                      style={[
-                        styles.snapshotCaption,
-                        restockItems.length > 0 && {
-                          color: DS.colors.warningDark,
-                        },
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {restockItems.length > 0
-                        ? `${restockItems.length} need restock`
-                        : summary
-                          ? formatPHP(summary.totalInventoryCostValue)
-                          : "₱0.00"}
-                    </Text>
-                  </Pressable>
-                </View>
-
-                {/* Restock Needed (up to 3 items) */}
-                {restockItems.length > 0 && (
-                  <View style={styles.section}>
-                    <View style={styles.sectionHeader}>
-                      <Text style={styles.sectionTitle}>Needs Restock</Text>
-                      <Pressable
-                        onPress={() => router.push("/inventory")}
-                        hitSlop={8}
+                      <Text
+                        style={[
+                          styles.bentoValue,
+                          {
+                            color:
+                              restockItems.length > 0 ? colors.warningDark : colors.success,
+                          },
+                        ]}
                       >
-                        <Text style={styles.sectionLink}>View all</Text>
+                        {restockItems.length}
+                      </Text>
+                      <Text style={[styles.bentoFoot, { color: colors.inkMuted }]}>
+                        {restockItems.length > 0 ? 'Needs restock' : 'All stocked'}
+                      </Text>
+                    </ScalePressable>
+                  </View>
+                </FadeInCard>
+
+                {/* Low Stock Preview */}
+                {restockItems.length > 0 ? (
+                  <FadeInCard delay={200}>
+                    <View style={[styles.sectionHeaderRow, { marginTop: 6 }]}>
+                      <Text style={[styles.sectionTitle, { color: colors.ink }]}>
+                        Restock Queue
+                      </Text>
+                      <Pressable onPress={() => router.push('/inventory')} hitSlop={8}>
+                        <Text style={[styles.sectionLink, { color: colors.primary }]}>
+                          See All →
+                        </Text>
                       </Pressable>
                     </View>
-
-                    <View style={styles.listCard}>
+                    <View
+                      style={[
+                        styles.restockCard,
+                        { backgroundColor: colors.surface, borderColor: colors.border },
+                      ]}
+                    >
                       {restockItems.slice(0, 3).map((item, idx) => {
                         const isOut = item.stock_quantity <= 0;
-                        const isLast =
-                          idx === Math.min(restockItems.length, 3) - 1;
                         return (
                           <Pressable
                             key={item.id}
-                            onPress={() =>
-                              router.push({
-                                pathname: "/products/[id]",
-                                params: { id: item.id.toString() },
-                              })
-                            }
+                            onPress={() => router.push(`/products/${item.id}` as any)}
                             style={({ pressed }) => [
                               styles.restockRow,
-                              !isLast && styles.rowBorder,
-                              pressed && { backgroundColor: DS.colors.bg },
+                              idx < Math.min(3, restockItems.length) - 1 && {
+                                borderBottomWidth: 1,
+                                borderBottomColor: colors.divider,
+                              },
+                              pressed && { backgroundColor: colors.surfaceSubtle },
                             ]}
                           >
-                            <Text style={styles.restockName} numberOfLines={1}>
-                              {item.name}
-                            </Text>
-                            <View style={styles.restockRight}>
+                            <View
+                              style={[
+                                styles.restockNumberBadge,
+                                {
+                                  backgroundColor: isOut
+                                    ? colors.dangerSoft
+                                    : colors.warningSoft,
+                                },
+                              ]}
+                            >
                               <Text
                                 style={[
-                                  styles.restockStatus,
+                                  styles.restockNumberText,
                                   {
-                                    color: isOut
-                                      ? DS.colors.danger
-                                      : DS.colors.warningDark,
+                                    color: isOut ? colors.danger : colors.warningDark,
                                   },
                                 ]}
                               >
-                                {isOut ? "Out" : `${item.stock_quantity} left`}
+                                {idx + 1}
                               </Text>
-                              <FontAwesome5
-                                name="chevron-right"
-                                size={10}
-                                color={DS.colors.inkMuted}
-                              />
+                            </View>
+                            <View style={{ flex: 1, marginRight: 10 }}>
+                              <Text
+                                style={[styles.restockName, { color: colors.ink }]}
+                                numberOfLines={1}
+                              >
+                                {item.name}
+                              </Text>
+                              <Text style={[styles.restockCat, { color: colors.inkMuted }]}>
+                                {item.category}
+                              </Text>
+                            </View>
+                            <View
+                              style={[
+                                styles.stockPill,
+                                {
+                                  backgroundColor: isOut
+                                    ? colors.dangerSoft
+                                    : colors.warningSoft,
+                                },
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.stockPillText,
+                                  {
+                                    color: isOut ? colors.danger : colors.warningDark,
+                                  },
+                                ]}
+                              >
+                                {isOut ? 'Out' : `${item.stock_quantity} left`}
+                              </Text>
                             </View>
                           </Pressable>
                         );
                       })}
                     </View>
-                  </View>
-                )}
-
-                {/* Minimal Empty State */}
-                {totalProducts === 0 && !loading && (
-                  <View style={styles.emptyCard}>
-                    <Text style={styles.emptyTitle}>
-                      Add your first product
-                    </Text>
-                    <Text style={styles.emptySubtitle}>
-                      Start building your inventory to record sales and track
-                      profit.
-                    </Text>
-                    <AppButton
-                      onPress={() => router.push("/products/new")}
-                      title="Add Product"
-                      icon={
-                        <FontAwesome5 name="plus" size={12} color="#FFFFFF" />
-                      }
-                      size="md"
-                    />
-                  </View>
-                )}
+                  </FadeInCard>
+                ) : null}
               </>
             )}
           </View>
@@ -635,303 +773,309 @@ export default function DashboardScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: DS.colors.bg,
   },
   content: {
     padding: 16,
-    paddingBottom: 48,
+    paddingBottom: 32,
   },
   inner: {
-    width: "100%",
+    width: '100%',
     maxWidth: DS.layout.dashboardMaxWidth,
-    alignSelf: "center",
+    alignSelf: 'center',
   },
   skeletonWrap: {
-    paddingTop: 4,
+    gap: 4,
   },
 
-  // Segmented Control
+  // Segmented Period Track
   segmentedTrack: {
-    flexDirection: "row",
-    backgroundColor: DS.colors.surfaceSubtle,
-    borderRadius: 10,
-    padding: 3,
-    marginBottom: 16,
+    flexDirection: 'row',
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 4,
+    marginBottom: 14,
+    ...DS.subtleShadow,
   },
   segmentBtn: {
     flex: 1,
-    paddingVertical: 8,
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  segmentBtnActive: {
-    backgroundColor: DS.colors.surface,
-    ...DS.subtleShadow,
+    paddingVertical: 9,
+    alignItems: 'center',
+    borderRadius: 10,
   },
   segmentText: {
     fontSize: 13,
-    fontWeight: "500",
-    color: DS.colors.inkSecondary,
+    fontWeight: '600',
   },
   segmentTextActive: {
-    color: DS.colors.ink,
-    fontWeight: "600",
+    fontWeight: '700',
+  },
+  filteringRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginBottom: 10,
+  },
+  filteringText: {
+    fontSize: 12,
+    fontWeight: '500',
   },
 
-  // Primary Cash Summary Card
+  // Hero Card
   heroCard: {
-    ...DS.card,
+    borderRadius: 22,
+    overflow: 'hidden',
+    marginBottom: 14,
+    position: 'relative',
+    ...DS.floatingShadow,
+  },
+  heroDecorCircleLg: {
+    position: 'absolute',
+    width: 190,
+    height: 190,
+    borderRadius: 95,
+    backgroundColor: 'rgba(255, 255, 255, 0.10)',
+    top: -65,
+    right: -45,
+  },
+  heroDecorCircleSm: {
+    position: 'absolute',
+    width: 110,
+    height: 110,
+    borderRadius: 55,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    bottom: -35,
+    left: -25,
+  },
+  heroInner: {
     padding: 20,
-    marginBottom: 12,
+    position: 'relative',
+    zIndex: 1,
   },
   heroTopRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
   },
   heroLabel: {
     fontSize: 13,
-    fontWeight: "500",
-    color: DS.colors.inkSecondary,
+    fontWeight: '600',
   },
   netPill: {
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: DS.radius.full,
-  },
-  netPillPositive: {
-    backgroundColor: DS.colors.primarySoft,
-  },
-  netPillNegative: {
-    backgroundColor: DS.colors.dangerSoft,
+    borderRadius: 999,
   },
   netPillText: {
-    fontSize: 12,
-    fontWeight: "600",
-  },
-  netPillTextPositive: {
-    color: DS.colors.primaryDark,
-  },
-  netPillTextNegative: {
-    color: DS.colors.danger,
+    fontSize: 11,
+    fontWeight: '700',
   },
   heroAmount: {
-    fontSize: 32,
-    fontWeight: "700",
-    color: DS.colors.ink,
-    letterSpacing: -0.6,
+    fontSize: 34,
+    fontWeight: '800',
+    letterSpacing: -1,
+    marginBottom: 16,
   },
   heroDivider: {
     height: 1,
-    backgroundColor: DS.colors.divider,
-    marginTop: 18,
     marginBottom: 14,
   },
   heroSplitRow: {
-    flexDirection: "row",
-    alignItems: "center",
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   heroSplitCol: {
     flex: 1,
   },
-  verticalDivider: {
+  heroVertDivider: {
     width: 1,
-    height: 28,
-    backgroundColor: DS.colors.divider,
+    height: 30,
   },
   splitLabel: {
-    fontSize: 12,
-    fontWeight: "500",
-    color: DS.colors.inkSecondary,
+    fontSize: 11,
+    fontWeight: '500',
     marginBottom: 2,
   },
   splitValue: {
     fontSize: 16,
-    fontWeight: "600",
-    color: DS.colors.ink,
-    letterSpacing: -0.2,
+    fontWeight: '700',
   },
   breakdownToggle: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginTop: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 14,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: DS.colors.divider,
   },
   breakdownToggleText: {
-    fontSize: 13,
-    fontWeight: "500",
-    color: DS.colors.inkSecondary,
+    fontSize: 12,
+    fontWeight: '600',
   },
   breakdownBody: {
     marginTop: 10,
-    gap: 8,
+    gap: 6,
   },
   breakdownRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
   },
   breakdownLabel: {
-    fontSize: 13,
-    color: DS.colors.inkSecondary,
+    fontSize: 12,
   },
   breakdownVal: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: DS.colors.ink,
+    fontSize: 12,
+    fontWeight: '700',
   },
   breakdownValMuted: {
-    fontSize: 13,
-    fontWeight: "500",
-    color: DS.colors.inkSecondary,
+    fontSize: 12,
+    fontWeight: '600',
   },
 
   // Quick Actions
   quickRow: {
-    flexDirection: "row",
-    gap: 8,
-    marginBottom: 12,
-  },
-  quickPrimary: {
-    flex: 1.3,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    backgroundColor: DS.colors.primary,
-    paddingVertical: 12,
-    borderRadius: 10,
-  },
-  quickPrimaryText: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#FFFFFF",
-  },
-  quickSecondary: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    backgroundColor: DS.colors.surface,
-    borderWidth: 1,
-    borderColor: DS.colors.border,
-    paddingVertical: 12,
-    borderRadius: 10,
-  },
-  quickSecondaryText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: DS.colors.ink,
-  },
-
-  // Snapshot 2-col
-  snapshotRow: {
-    flexDirection: "row",
+    flexDirection: 'row',
     gap: 10,
     marginBottom: 20,
   },
-  snapshotCard: {
+  quickPrimary: {
+    flex: 1.4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 13,
+    borderRadius: 14,
+    ...DS.subtleShadow,
+  },
+  quickPrimaryText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  quickSecondary: {
     flex: 1,
-    ...DS.card,
-    padding: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 13,
+    borderRadius: 14,
+    borderWidth: 1,
+    ...DS.subtleShadow,
   },
-  snapshotLabel: {
-    fontSize: 12,
-    fontWeight: "500",
-    color: DS.colors.inkSecondary,
-    marginBottom: 6,
-  },
-  snapshotValue: {
-    fontSize: 20,
-    fontWeight: "700",
-    color: DS.colors.ink,
-    letterSpacing: -0.3,
-    marginBottom: 4,
-  },
-  snapshotCaption: {
-    fontSize: 12,
-    color: DS.colors.inkMuted,
-    fontWeight: "500",
+  quickSecondaryText: {
+    fontSize: 13,
+    fontWeight: '700',
   },
 
-  // Restock Section
-  section: {
-    marginBottom: 16,
-  },
-  sectionHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 8,
+  // Section Headers
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
     paddingHorizontal: 2,
   },
   sectionTitle: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: DS.colors.ink,
+    fontSize: 15,
+    fontWeight: '700',
+    letterSpacing: -0.2,
   },
   sectionLink: {
-    fontSize: 13,
-    fontWeight: "500",
-    color: DS.colors.primary,
-  },
-  listCard: {
-    ...DS.card,
-    overflow: "hidden",
-  },
-  restockRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: 13,
-    paddingHorizontal: 16,
-  },
-  rowBorder: {
-    borderBottomWidth: 1,
-    borderBottomColor: DS.colors.divider,
-  },
-  restockName: {
-    flex: 1,
-    fontSize: 14,
-    fontWeight: "500",
-    color: DS.colors.ink,
-    marginRight: 12,
-  },
-  restockRight: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  restockStatus: {
     fontSize: 12,
-    fontWeight: "600",
+    fontWeight: '700',
   },
 
-  // Empty State
-  emptyCard: {
-    ...DS.card,
-    padding: 28,
-    alignItems: "center",
-    marginTop: 8,
+  // 2x2 Bento Grid
+  bentoRow: {
+    flexDirection: 'row',
+    gap: 12,
+    marginBottom: 12,
   },
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: DS.colors.ink,
-    marginBottom: 6,
+  bentoHalf: {
+    flex: 1,
+    minWidth: 0,
   },
-  emptySubtitle: {
-    fontSize: 13,
-    color: DS.colors.inkSecondary,
-    textAlign: "center",
-    lineHeight: 19,
-    marginBottom: 18,
-    maxWidth: 280,
+  bentoCard: {
+    flex: 1,
+    minWidth: 0,
+    borderRadius: 18,
+    borderWidth: 1,
+    padding: 15,
+    ...DS.subtleShadow,
+  },
+  bentoTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 12,
+  },
+  bentoIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bentoLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    flexShrink: 1,
+  },
+  bentoValue: {
+    fontSize: 22,
+    fontWeight: '800',
+    letterSpacing: -0.5,
+    marginBottom: 4,
+  },
+  bentoFoot: {
+    fontSize: 11,
+    fontWeight: '500',
+  },
+
+  // Restock Preview
+  restockCard: {
+    borderRadius: 18,
+    borderWidth: 1,
+    overflow: 'hidden',
+    ...DS.subtleShadow,
+  },
+  restockRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+  },
+  restockNumberBadge: {
+    width: 26,
+    height: 26,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 11,
+  },
+  restockNumberText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  restockName: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  restockCat: {
+    fontSize: 11,
+    marginTop: 2,
+  },
+  stockPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  stockPillText: {
+    fontSize: 11,
+    fontWeight: '700',
   },
 });

@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   RefreshControl,
@@ -11,6 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { AppModal } from '@/components/ui/app-modal';
 import { router, Stack, useFocusEffect } from 'expo-router';
 import { FontAwesome, FontAwesome5 } from '@expo/vector-icons';
 import { Image } from 'expo-image';
@@ -22,7 +22,8 @@ import { isColorDark, WalletColorPicker } from '@/components/ui/color-picker';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/components/ui/toast';
 import { useOffline } from '@/components/offline/offline-provider';
-import { DS } from '@/constants/design-system';
+import { useAppSettings } from '@/components/settings/app-settings-provider';
+import { DS, type ThemeColors } from '@/constants/design-system';
 import {
   WalletRepository,
   isMissingWalletTableError,
@@ -48,6 +49,8 @@ interface PendingWalletImage {
 export default function CashierScreen() {
   const toast = useToast();
   const { syncVersion } = useOffline();
+  const { colors } = useAppSettings();
+  const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -360,8 +363,8 @@ export default function CashierScreen() {
     return 'Other';
   };
 
-  const renderMinimalWalletIcon = (type: WalletType, isDark = false) => {
-    const strokeColor = isDark ? '#FFFFFF' : '#111827';
+  const renderMinimalWalletIcon = (type: WalletType, darkSurface = false) => {
+    const strokeColor = darkSurface ? '#FFFFFF' : '#111827';
     if (type === 'personal') {
       return (
         <Svg width={42} height={42} viewBox="0 0 24 24" fill="none">
@@ -421,7 +424,7 @@ export default function CashierScreen() {
               style={({ pressed }) => [styles.headerTotalBtn, pressed && { opacity: 0.75 }]}
               accessibilityLabel="Compute all wallets"
             >
-              <FontAwesome5 name="calculator" size={12} color={DS.colors.ink} />
+              <FontAwesome5 name="calculator" size={12} color={colors.ink} />
               <Text style={styles.headerTotalText}>Total</Text>
             </Pressable>
             <Pressable
@@ -435,14 +438,16 @@ export default function CashierScreen() {
         }
       >
         <ScrollView
-          style={styles.container}
+          style={[styles.container, { backgroundColor: colors.bg }]}
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
+          scrollEventThrottle={16}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
               onRefresh={() => loadWallets('refresh')}
-              colors={[DS.colors.primary]}
+              colors={[colors.primary]}
+              tintColor={colors.primary}
             />
           }
         >
@@ -450,7 +455,7 @@ export default function CashierScreen() {
             {missingTable ? (
               <View style={styles.setupCard}>
                 <View style={styles.setupIconCircle}>
-                  <FontAwesome5 name="database" size={20} color={DS.colors.warningDark} />
+                  <FontAwesome5 name="database" size={20} color={colors.warningDark} />
                 </View>
                 <Text style={styles.setupTitle}>Supabase Tables Required</Text>
                 <Text style={styles.setupSub}>
@@ -488,18 +493,29 @@ export default function CashierScreen() {
                 {/* Modern Total Balance Overview Card */}
                 <Pressable
                   onPress={() => setTotalModalVisible(true)}
-                  style={({ pressed }) => [styles.totalOverviewCard, pressed && { opacity: 0.92 }]}
+                  style={({ pressed }) => [
+                    styles.totalOverviewCard,
+                    { backgroundColor: colors.surface, borderColor: colors.border },
+                    pressed && { opacity: 0.92 },
+                  ]}
                 >
                   <View style={styles.totalOverviewTop}>
                     <View>
-                      <Text style={styles.totalOverviewLabel}>Total Money</Text>
-                      <Text style={styles.totalOverviewAmount}>
+                      <Text style={[styles.totalOverviewLabel, { color: colors.inkSecondary }]}>
+                        Total Money
+                      </Text>
+                      <Text style={[styles.totalOverviewAmount, { color: colors.ink }]}>
                         {formatPHP(totals.grandTotal)}
                       </Text>
                     </View>
-                    <View style={styles.totalOverviewBadge}>
-                      <FontAwesome5 name="calculator" size={11} color={DS.colors.ink} />
-                      <Text style={styles.totalOverviewBadgeText}>
+                    <View
+                      style={[
+                        styles.totalOverviewBadge,
+                        { backgroundColor: colors.primarySoft, borderColor: colors.activeBorder },
+                      ]}
+                    >
+                      <FontAwesome5 name="calculator" size={11} color={colors.primary} />
+                      <Text style={[styles.totalOverviewBadgeText, { color: colors.primary }]}>
                         {wallets.length} {wallets.length === 1 ? 'Wallet' : 'Wallets'}
                       </Text>
                     </View>
@@ -515,23 +531,23 @@ export default function CashierScreen() {
                 {wallets.map((wallet) => {
                   const isNegative = wallet.balance < 0;
                   const cardBg = wallet.card_color || '#FFFFFF';
-                  const isDarkCard = isColorDark(cardBg);
                   const isWhiteCard = cardBg.toUpperCase() === '#FFFFFF';
-                  const titleColor = isDarkCard ? '#FFFFFF' : DS.colors.ink;
-                  const subColor = isDarkCard ? 'rgba(255, 255, 255, 0.85)' : DS.colors.inkSecondary;
+                  const isDarkCard = isColorDark(cardBg);
+                  const titleColor = isDarkCard ? '#FFFFFF' : colors.ink;
+                  const subColor = isDarkCard ? 'rgba(255, 255, 255, 0.78)' : colors.inkSecondary;
                   const thumbBg = isDarkCard
                     ? 'rgba(255, 255, 255, 0.18)'
                     : isWhiteCard
-                      ? '#F3F4F6'
-                      : 'rgba(17, 24, 39, 0.08)';
+                      ? colors.surfaceSubtle
+                      : 'rgba(20, 20, 20, 0.08)';
                   const pillBg = isDarkCard
                     ? 'rgba(255, 255, 255, 0.22)'
                     : isWhiteCard
-                      ? '#F3F4F6'
-                      : 'rgba(17, 24, 39, 0.08)';
+                      ? colors.surfaceSubtle
+                      : 'rgba(20, 20, 20, 0.08)';
                   const dividerColor = isDarkCard
                     ? 'rgba(255, 255, 255, 0.2)'
-                    : 'rgba(17, 24, 39, 0.1)';
+                    : 'rgba(20, 20, 20, 0.1)';
 
                   return (
                     <View
@@ -540,7 +556,7 @@ export default function CashierScreen() {
                         styles.walletCard,
                         {
                           backgroundColor: cardBg,
-                          borderColor: isDarkCard ? 'rgba(0, 0, 0, 0.08)' : DS.colors.border,
+                          borderColor: isDarkCard ? 'rgba(0, 0, 0, 0.12)' : colors.border,
                         },
                       ]}
                     >
@@ -619,7 +635,7 @@ export default function CashierScreen() {
                               styles.walletBalance,
                               { color: titleColor },
                               isNegative && {
-                                color: isDarkCard ? '#FCA5A5' : DS.colors.danger,
+                                color: isDarkCard ? '#FCA5A5' : colors.danger,
                               },
                             ]}
                           >
@@ -646,7 +662,7 @@ export default function CashierScreen() {
                           <FontAwesome5
                             name="plus"
                             size={11}
-                            color={isDarkCard ? '#FFFFFF' : DS.colors.primaryDark}
+                            color={isDarkCard ? '#FFFFFF' : colors.primary}
                           />
                           <Text
                             style={[
@@ -668,7 +684,7 @@ export default function CashierScreen() {
                           <FontAwesome5
                             name="minus"
                             size={11}
-                            color={isDarkCard ? '#FFFFFF' : DS.colors.danger}
+                            color={isDarkCard ? '#FFFFFF' : colors.danger}
                           />
                           <Text
                             style={[
@@ -702,7 +718,7 @@ export default function CashierScreen() {
                   style={({ pressed }) => [styles.historyLinkRow, pressed && { opacity: 0.7 }]}
                 >
                   <Text style={styles.historyLinkText}>View All Cash History</Text>
-                  <FontAwesome5 name="arrow-right" size={11} color={DS.colors.primary} />
+                  <FontAwesome5 name="arrow-right" size={11} color={colors.primary} />
                 </Pressable>
               </>
             )}
@@ -710,7 +726,7 @@ export default function CashierScreen() {
         </ScrollView>
 
         {/* Modal 1: Add / Deduct Money */}
-        <Modal
+        <AppModal
           visible={adjustModalVisible}
           transparent
           animationType="fade"
@@ -735,7 +751,7 @@ export default function CashierScreen() {
                   disabled={submittingAdjust}
                   hitSlop={8}
                 >
-                  <FontAwesome name="times" size={16} color={DS.colors.inkMuted} />
+                  <FontAwesome name="times" size={16} color={colors.inkMuted} />
                 </Pressable>
               </View>
 
@@ -751,7 +767,7 @@ export default function CashierScreen() {
                 value={adjustAmountStr}
                 onChangeText={setAdjustAmountStr}
                 placeholder="0.00"
-                placeholderTextColor={DS.colors.inkMuted}
+                placeholderTextColor={colors.inkMuted}
                 keyboardType="decimal-pad"
                 style={styles.amountInput}
                 autoFocus
@@ -778,7 +794,7 @@ export default function CashierScreen() {
                     ? 'e.g. Starting cash, deposit'
                     : 'e.g. Paid supplier, personal use'
                 }
-                placeholderTextColor={DS.colors.inkMuted}
+                placeholderTextColor={colors.inkMuted}
                 style={styles.textInput}
               />
 
@@ -787,7 +803,7 @@ export default function CashierScreen() {
                 <Text
                   style={[
                     styles.previewValue,
-                    previewAdjustBalance < 0 && { color: DS.colors.danger },
+                    previewAdjustBalance < 0 && { color: colors.danger },
                   ]}
                 >
                   {formatPHP(previewAdjustBalance)}
@@ -816,10 +832,10 @@ export default function CashierScreen() {
               </View>
             </View>
           </KeyboardAvoidingView>
-        </Modal>
+        </AppModal>
 
         {/* Modal 2: Add / Edit Wallet */}
-        <Modal
+        <AppModal
           visible={walletModalVisible}
           transparent
           animationType="fade"
@@ -842,7 +858,7 @@ export default function CashierScreen() {
                     disabled={submittingWallet}
                     hitSlop={8}
                   >
-                    <FontAwesome name="times" size={16} color={DS.colors.inkMuted} />
+                    <FontAwesome name="times" size={16} color={colors.inkMuted} />
                   </Pressable>
                 </View>
 
@@ -869,7 +885,7 @@ export default function CashierScreen() {
                         pressed && { opacity: 0.8 },
                       ]}
                     >
-                      <FontAwesome5 name="image" size={12} color={DS.colors.ink} />
+                      <FontAwesome5 name="image" size={12} color={colors.ink} />
                       <Text style={styles.imagePickBtnText}>
                         {pendingImage || walletImageUrl ? 'Change Photo' : 'Choose Photo'}
                       </Text>
@@ -888,14 +904,15 @@ export default function CashierScreen() {
 
                 {/* Live Solid Color Preview */}
                 {(() => {
-                  const previewDark = isColorDark(walletColor);
+                  const previewBg = walletColor || '#FFFFFF';
+                  const previewDark = isColorDark(previewBg);
                   return (
                     <View
                       style={[
                         styles.liveCardPreview,
                         {
-                          backgroundColor: walletColor || '#FFFFFF',
-                          borderColor: previewDark ? 'rgba(0,0,0,0.08)' : DS.colors.border,
+                          backgroundColor: previewBg,
+                          borderColor: previewDark ? 'rgba(0,0,0,0.08)' : colors.border,
                         },
                       ]}
                     >
@@ -904,8 +921,8 @@ export default function CashierScreen() {
                           styles.livePreviewThumb,
                           {
                             backgroundColor: previewDark
-                              ? 'rgba(255,255,255,0.2)'
-                              : 'rgba(17,24,39,0.08)',
+                              ? 'rgba(255,255,255,0.18)'
+                              : 'rgba(20,20,20,0.08)',
                           },
                         ]}
                       >
@@ -923,7 +940,7 @@ export default function CashierScreen() {
                         <Text
                           style={[
                             styles.livePreviewName,
-                            { color: previewDark ? '#FFFFFF' : DS.colors.ink },
+                            { color: previewDark ? '#FFFFFF' : colors.ink },
                           ]}
                           numberOfLines={1}
                         >
@@ -932,7 +949,7 @@ export default function CashierScreen() {
                         <Text
                           style={[
                             styles.livePreviewBalance,
-                            { color: previewDark ? 'rgba(255,255,255,0.9)' : DS.colors.inkSecondary },
+                            { color: previewDark ? 'rgba(255,255,255,0.85)' : colors.inkSecondary },
                           ]}
                         >
                           {formatPHP(parsedWalletBalanceCentavos)}
@@ -951,7 +968,7 @@ export default function CashierScreen() {
                 value={walletName}
                 onChangeText={setWalletName}
                 placeholder="e.g. Store Cashier, Personal"
-                placeholderTextColor={DS.colors.inkMuted}
+                placeholderTextColor={colors.inkMuted}
                 style={[styles.textInput, { marginBottom: 12 }]}
               />
 
@@ -985,7 +1002,7 @@ export default function CashierScreen() {
                 value={walletBalanceStr}
                 onChangeText={setWalletBalanceStr}
                 placeholder="0.00"
-                placeholderTextColor={DS.colors.inkMuted}
+                placeholderTextColor={colors.inkMuted}
                 keyboardType="decimal-pad"
                 style={[styles.textInput, { marginBottom: editBalanceChanged ? 12 : 14 }]}
               />
@@ -997,7 +1014,7 @@ export default function CashierScreen() {
                     value={walletEditReason}
                     onChangeText={setWalletEditReason}
                     placeholder="e.g. Cash count correction"
-                    placeholderTextColor={DS.colors.inkMuted}
+                    placeholderTextColor={colors.inkMuted}
                     style={[styles.textInput, { marginBottom: 14 }]}
                   />
                 </>
@@ -1057,10 +1074,10 @@ export default function CashierScreen() {
               </ScrollView>
             </View>
           </KeyboardAvoidingView>
-        </Modal>
+        </AppModal>
 
         {/* Modal 3: Compute All Wallets */}
-        <Modal
+        <AppModal
           visible={totalModalVisible}
           transparent
           animationType="fade"
@@ -1071,7 +1088,7 @@ export default function CashierScreen() {
               <View style={styles.modalHeader}>
                 <Text style={styles.modalTitle}>All Wallets Total</Text>
                 <Pressable onPress={() => setTotalModalVisible(false)} hitSlop={8}>
-                  <FontAwesome name="times" size={16} color={DS.colors.inkMuted} />
+                  <FontAwesome name="times" size={16} color={colors.inkMuted} />
                 </Pressable>
               </View>
 
@@ -1080,7 +1097,7 @@ export default function CashierScreen() {
                 <Text
                   style={[
                     styles.totalHeroValue,
-                    totals.grandTotal < 0 && { color: DS.colors.danger },
+                    totals.grandTotal < 0 && { color: colors.danger },
                   ]}
                 >
                   {formatPHP(totals.grandTotal)}
@@ -1123,7 +1140,7 @@ export default function CashierScreen() {
                       <Text
                         style={[
                           styles.breakdownAmount,
-                          w.balance < 0 && { color: DS.colors.danger },
+                          w.balance < 0 && { color: colors.danger },
                         ]}
                       >
                         {formatPHP(w.balance)}
@@ -1142,10 +1159,10 @@ export default function CashierScreen() {
               />
             </View>
           </View>
-        </Modal>
+        </AppModal>
 
         {/* Modal 4: Confirm Delete Wallet */}
-        <Modal
+        <AppModal
           visible={deleteConfirmVisible}
           transparent
           animationType="fade"
@@ -1162,17 +1179,17 @@ export default function CashierScreen() {
                   disabled={submittingWallet}
                   hitSlop={8}
                 >
-                  <FontAwesome name="times" size={16} color={DS.colors.inkMuted} />
+                  <FontAwesome name="times" size={16} color={colors.inkMuted} />
                 </Pressable>
               </View>
 
               <Text style={styles.confirmDeleteText}>
                 Are you sure you want to delete{' '}
-                <Text style={{ fontWeight: '700', color: DS.colors.ink }}>
+                <Text style={{ fontWeight: '700', color: colors.ink }}>
                   {editingWallet?.name}
                 </Text>
                 ? Its current balance is{' '}
-                <Text style={{ fontWeight: '700', color: DS.colors.ink }}>
+                <Text style={{ fontWeight: '700', color: colors.ink }}>
                   {formatPHP(editingWallet?.balance ?? 0)}
                 </Text>
                 .
@@ -1196,655 +1213,654 @@ export default function CashierScreen() {
               </View>
             </View>
           </View>
-        </Modal>
+        </AppModal>
       </AppLayout>
     </>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: DS.colors.bg,
-  },
-  content: {
-    padding: 16,
-    paddingBottom: 48,
-  },
-  inner: {
-    width: '100%',
-    maxWidth: DS.layout.maxWidth,
-    alignSelf: 'center',
-  },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  headerTotalBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: DS.colors.surfaceSubtle,
-    paddingHorizontal: 11,
-    height: 34,
-    borderRadius: 8,
-  },
-  headerTotalText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: DS.colors.ink,
-  },
-  headerAddBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: DS.colors.primary,
-    paddingHorizontal: 12,
-    height: 34,
-    borderRadius: 8,
-  },
-  headerAddText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  skeletonGap: {
-    gap: 12,
-  },
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: colors.bg,
+    },
+    content: {
+      padding: 16,
+      paddingBottom: 48,
+    },
+    inner: {
+      width: '100%',
+      maxWidth: DS.layout.maxWidth,
+      alignSelf: 'center',
+    },
+    headerActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+    headerTotalBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      backgroundColor: colors.surfaceSubtle,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: 11,
+      height: 34,
+      borderRadius: 10,
+    },
+    headerTotalText: {
+      fontSize: 13,
+      fontWeight: '600',
+      color: colors.ink,
+    },
+    headerAddBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      backgroundColor: colors.primary,
+      paddingHorizontal: 12,
+      height: 34,
+      borderRadius: 10,
+    },
+    headerAddText: {
+      color: '#FFFFFF',
+      fontSize: 13,
+      fontWeight: '700',
+    },
+    skeletonGap: {
+      gap: 12,
+    },
 
-  // Setup / Empty Card
-  setupCard: {
-    ...DS.card,
-    padding: 28,
-    alignItems: 'center',
-    marginTop: 12,
-  },
-  setupIconCircle: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: DS.colors.warningSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 12,
-  },
-  setupTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: DS.colors.ink,
-    marginBottom: 6,
-  },
-  setupSub: {
-    fontSize: 13,
-    color: DS.colors.inkSecondary,
-    textAlign: 'center',
-    lineHeight: 19,
-    marginBottom: 18,
-    maxWidth: 320,
-  },
+    // Setup / Empty Card
+    setupCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 28,
+      alignItems: 'center',
+      marginTop: 12,
+    },
+    setupIconCircle: {
+      width: 48,
+      height: 48,
+      borderRadius: 24,
+      backgroundColor: colors.warningSoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: 12,
+    },
+    setupTitle: {
+      fontSize: 16,
+      fontWeight: '600',
+      color: colors.ink,
+      marginBottom: 6,
+    },
+    setupSub: {
+      fontSize: 13,
+      color: colors.inkSecondary,
+      textAlign: 'center',
+      lineHeight: 19,
+      marginBottom: 18,
+      maxWidth: 320,
+    },
 
-  // Total Overview Card
-  totalOverviewCard: {
-    backgroundColor: DS.colors.cardMuted,
-    borderWidth: 1,
-    borderColor: DS.colors.border,
-    borderRadius: 16,
-    padding: 20,
-    marginBottom: 20,
-  },
-  totalOverviewTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  totalOverviewLabel: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: DS.colors.inkSecondary,
-    marginBottom: 4,
-  },
-  totalOverviewAmount: {
-    fontSize: 28,
-    fontWeight: '700',
-    color: DS.colors.ink,
-    letterSpacing: -0.6,
-  },
-  totalOverviewBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: DS.colors.surface,
-    borderWidth: 1,
-    borderColor: DS.colors.border,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: DS.radius.full,
-  },
-  totalOverviewBadgeText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: DS.colors.ink,
-  },
+    // Total Overview Card
+    totalOverviewCard: {
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 18,
+      padding: 20,
+      marginBottom: 20,
+    },
+    totalOverviewTop: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    totalOverviewLabel: {
+      fontSize: 12,
+      fontWeight: '500',
+      color: colors.inkSecondary,
+      marginBottom: 4,
+    },
+    totalOverviewAmount: {
+      fontSize: 28,
+      fontWeight: '800',
+      color: colors.ink,
+      letterSpacing: -0.6,
+    },
+    totalOverviewBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      backgroundColor: colors.primarySoft,
+      borderWidth: 1,
+      borderColor: colors.activeBorder,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: DS.radius.full,
+    },
+    totalOverviewBadgeText: {
+      fontSize: 12,
+      fontWeight: '700',
+      color: colors.primary,
+    },
 
-  sectionHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    marginBottom: 10,
-    paddingHorizontal: 2,
-  },
-  sectionHeading: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: DS.colors.ink,
-  },
-  sectionHint: {
-    fontSize: 12,
-    color: DS.colors.inkMuted,
-  },
+    sectionHeaderRow: {
+      flexDirection: 'row',
+      alignItems: 'baseline',
+      justifyContent: 'space-between',
+      marginBottom: 10,
+      paddingHorizontal: 2,
+    },
+    sectionHeading: {
+      fontSize: 14,
+      fontWeight: '700',
+      color: colors.ink,
+    },
+    sectionHint: {
+      fontSize: 12,
+      color: colors.inkMuted,
+    },
 
-  // Modern Wallet Card (Photo-Inspired Horizontal Layout)
-  walletCard: {
-    ...DS.card,
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 12,
-  },
-  walletBodyRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  walletThumbBox: {
-    width: 92,
-    height: 92,
-    borderRadius: 10,
-    backgroundColor: '#F3F4F6',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 14,
-    overflow: 'hidden',
-  },
-  walletThumbImage: {
-    width: '100%',
-    height: '100%',
-  },
-  walletDetailsCol: {
-    flex: 1,
-    justifyContent: 'center',
-  },
-  walletTopLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  walletName: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: DS.colors.ink,
-    flex: 1,
-    marginRight: 8,
-  },
-  walletSubText: {
-    fontSize: 13,
-    color: DS.colors.inkSecondary,
-    marginTop: 2,
-    marginBottom: 6,
-  },
-  walletPillRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 8,
-  },
-  metaPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F3F4F6',
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  metaPillLabel: {
-    fontSize: 12,
-    color: DS.colors.inkSecondary,
-  },
-  metaPillValue: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: DS.colors.ink,
-  },
-  posPill: {
-    backgroundColor: DS.colors.primarySoft,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  posPillText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: DS.colors.primaryDark,
-  },
-  editIconBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 6,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  walletBalance: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: DS.colors.ink,
-    letterSpacing: -0.3,
-  },
-  walletActionsRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 12,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: DS.colors.divider,
-  },
-  addCashBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: DS.colors.primarySoft,
-    paddingVertical: 9,
-    borderRadius: 8,
-  },
-  addCashText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: DS.colors.primaryDark,
-  },
-  deductCashBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: DS.colors.dangerSoft,
-    paddingVertical: 9,
-    borderRadius: 8,
-  },
-  deductCashText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: DS.colors.danger,
-  },
-  historyBtn: {
-    flex: 0.9,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: DS.colors.surfaceSubtle,
-    paddingVertical: 9,
-    borderRadius: 8,
-  },
-  historyBtnText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: DS.colors.inkSecondary,
-  },
-  historyLinkRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 12,
-  },
-  historyLinkText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: DS.colors.primary,
-  },
+    // Modern Wallet Card
+    walletCard: {
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 16,
+      padding: 14,
+      marginBottom: 12,
+    },
+    walletBodyRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    walletThumbBox: {
+      width: 92,
+      height: 92,
+      borderRadius: 12,
+      backgroundColor: colors.surfaceSubtle,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginRight: 14,
+      overflow: 'hidden',
+    },
+    walletThumbImage: {
+      width: '100%',
+      height: '100%',
+    },
+    walletDetailsCol: {
+      flex: 1,
+      justifyContent: 'center',
+    },
+    walletTopLine: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    walletName: {
+      fontSize: 15,
+      fontWeight: '700',
+      color: colors.ink,
+      flex: 1,
+      marginRight: 8,
+    },
+    walletSubText: {
+      fontSize: 13,
+      color: colors.inkSecondary,
+      marginTop: 2,
+      marginBottom: 6,
+    },
+    walletPillRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      marginBottom: 8,
+    },
+    metaPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.surfaceSubtle,
+      paddingHorizontal: 9,
+      paddingVertical: 4,
+      borderRadius: 6,
+    },
+    metaPillLabel: {
+      fontSize: 12,
+      color: colors.inkSecondary,
+    },
+    metaPillValue: {
+      fontSize: 12,
+      fontWeight: '600',
+      color: colors.ink,
+    },
+    posPill: {
+      backgroundColor: colors.primarySoft,
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: 6,
+    },
+    posPillText: {
+      fontSize: 11,
+      fontWeight: '700',
+      color: colors.primary,
+    },
+    editIconBtn: {
+      width: 28,
+      height: 28,
+      borderRadius: 6,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    walletBalance: {
+      fontSize: 17,
+      fontWeight: '800',
+      color: colors.ink,
+      letterSpacing: -0.3,
+    },
+    walletActionsRow: {
+      flexDirection: 'row',
+      gap: 8,
+      marginTop: 12,
+      paddingTop: 12,
+      borderTopWidth: 1,
+      borderTopColor: colors.divider,
+    },
+    addCashBtn: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+      backgroundColor: colors.primarySoft,
+      paddingVertical: 9,
+      borderRadius: 9,
+    },
+    addCashText: {
+      fontSize: 13,
+      fontWeight: '600',
+      color: colors.primary,
+    },
+    deductCashBtn: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+      backgroundColor: colors.dangerSoft,
+      paddingVertical: 9,
+      borderRadius: 9,
+    },
+    deductCashText: {
+      fontSize: 13,
+      fontWeight: '600',
+      color: colors.danger,
+    },
+    historyBtn: {
+      flex: 0.9,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+      backgroundColor: colors.surfaceSubtle,
+      paddingVertical: 9,
+      borderRadius: 9,
+    },
+    historyBtnText: {
+      fontSize: 13,
+      fontWeight: '600',
+      color: colors.inkSecondary,
+    },
+    historyLinkRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+      paddingVertical: 12,
+    },
+    historyLinkText: {
+      fontSize: 13,
+      fontWeight: '600',
+      color: colors.primary,
+    },
 
-  // Modals
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(17, 24, 39, 0.4)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  modalCard: {
-    backgroundColor: DS.colors.surface,
-    borderRadius: 16,
-    padding: 20,
-    width: '100%',
-    maxWidth: 380,
-    maxHeight: '88%',
-    ...DS.floatingShadow,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 14,
-  },
-  modalTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: DS.colors.ink,
-  },
-  modalSub: {
-    fontSize: 13,
-    color: DS.colors.inkSecondary,
-    marginTop: 2,
-  },
-  currentBalanceBox: {
-    backgroundColor: DS.colors.bg,
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 14,
-  },
-  currentBalanceLabel: {
-    fontSize: 11,
-    fontWeight: '500',
-    color: DS.colors.inkMuted,
-    marginBottom: 2,
-  },
-  currentBalanceValue: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: DS.colors.ink,
-  },
-  inputLabel: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: DS.colors.inkSecondary,
-    marginBottom: 6,
-  },
-  amountInput: {
-    backgroundColor: DS.colors.surfaceSubtle,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    fontSize: 20,
-    fontWeight: '700',
-    color: DS.colors.ink,
-    marginBottom: 8,
-  },
-  quickRow: {
-    flexDirection: 'row',
-    gap: 6,
-    marginBottom: 14,
-  },
-  quickChip: {
-    flex: 1,
-    backgroundColor: DS.colors.surfaceSubtle,
-    paddingVertical: 7,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  quickChipText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: DS.colors.ink,
-  },
-  textInput: {
-    backgroundColor: DS.colors.surfaceSubtle,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14,
-    color: DS.colors.ink,
-  },
-  previewRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: 14,
-    marginBottom: 16,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: DS.colors.divider,
-  },
-  previewLabel: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: DS.colors.inkSecondary,
-  },
-  previewValue: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: DS.colors.ink,
-  },
-  modalActions: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  typeRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginBottom: 12,
-  },
-  typeOption: {
-    flex: 1,
-    paddingVertical: 8,
-    borderRadius: 8,
-    backgroundColor: DS.colors.surfaceSubtle,
-    borderWidth: 1,
-    borderColor: DS.colors.border,
-    alignItems: 'center',
-  },
-  typeOptionActive: {
-    backgroundColor: DS.colors.activeSurface,
-    borderColor: '#9CA3AF',
-  },
-  typeOptionText: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: DS.colors.inkSecondary,
-  },
-  typeOptionTextActive: {
-    color: DS.colors.ink,
-    fontWeight: '600',
-  },
-  liveCardPreview: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    padding: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    marginBottom: 14,
-  },
-  livePreviewThumb: {
-    width: 48,
-    height: 48,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  livePreviewName: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  livePreviewBalance: {
-    fontSize: 13,
-    fontWeight: '600',
-    marginTop: 2,
-  },
-  defaultToggleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginBottom: 18,
-  },
-  defaultToggleTitle: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: DS.colors.ink,
-  },
-  defaultToggleSub: {
-    fontSize: 11,
-    color: DS.colors.inkMuted,
-    marginTop: 1,
-  },
-  toggleTrack: {
-    width: 42,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: DS.colors.borderStrong,
-    padding: 2,
-    justifyContent: 'center',
-  },
-  toggleTrackActive: {
-    backgroundColor: DS.colors.primary,
-  },
-  toggleKnob: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: '#FFFFFF',
-  },
-  toggleKnobActive: {
-    alignSelf: 'flex-end',
-  },
-  deleteBtn: {
-    marginTop: 12,
-    paddingVertical: 8,
-    alignItems: 'center',
-  },
-  deleteBtnText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: DS.colors.danger,
-  },
-  confirmDeleteText: {
-    fontSize: 14,
-    lineHeight: 20,
-    color: DS.colors.inkSecondary,
-    marginBottom: 20,
-  },
-  imagePickerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginBottom: 14,
-  },
-  imagePreviewBox: {
-    width: 64,
-    height: 64,
-    borderRadius: 10,
-    backgroundColor: DS.colors.surfaceSubtle,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: DS.colors.border,
-  },
-  imagePreviewImg: {
-    width: '100%',
-    height: '100%',
-  },
-  imagePickerActions: {
-    flex: 1,
-    gap: 6,
-    alignItems: 'flex-start',
-  },
-  imagePickBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: DS.colors.surfaceSubtle,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
-  },
-  imagePickBtnText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: DS.colors.ink,
-  },
-  imageRemoveBtn: {
-    paddingVertical: 2,
-  },
-  imageRemoveBtnText: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: DS.colors.danger,
-  },
-  colorSwatchesRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginBottom: 14,
-  },
-  colorSwatch: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    borderWidth: 1,
-    borderColor: DS.colors.borderStrong,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  colorSwatchSelected: {
-    borderWidth: 2,
-    borderColor: DS.colors.primary,
-  },
+    // Modals
+    modalOverlay: {
+      flex: 1,
+      backgroundColor: colors.overlay,
+      justifyContent: 'center',
+      alignItems: 'center',
+      padding: 20,
+    },
+    modalCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 20,
+      width: '100%',
+      maxWidth: 380,
+      maxHeight: '88%',
+      ...DS.floatingShadow,
+    },
+    modalHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'flex-start',
+      marginBottom: 14,
+    },
+    modalTitle: {
+      fontSize: 17,
+      fontWeight: '700',
+      color: colors.ink,
+    },
+    modalSub: {
+      fontSize: 13,
+      color: colors.inkSecondary,
+      marginTop: 2,
+    },
+    currentBalanceBox: {
+      backgroundColor: colors.bg,
+      borderRadius: 10,
+      padding: 12,
+      marginBottom: 14,
+    },
+    currentBalanceLabel: {
+      fontSize: 11,
+      fontWeight: '500',
+      color: colors.inkMuted,
+      marginBottom: 2,
+    },
+    currentBalanceValue: {
+      fontSize: 18,
+      fontWeight: '700',
+      color: colors.ink,
+    },
+    inputLabel: {
+      fontSize: 12,
+      fontWeight: '500',
+      color: colors.inkSecondary,
+      marginBottom: 6,
+    },
+    amountInput: {
+      backgroundColor: colors.surfaceSubtle,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: 14,
+      paddingVertical: 11,
+      fontSize: 20,
+      fontWeight: '700',
+      color: colors.ink,
+      marginBottom: 8,
+    },
+    quickRow: {
+      flexDirection: 'row',
+      gap: 6,
+      marginBottom: 14,
+    },
+    quickChip: {
+      flex: 1,
+      backgroundColor: colors.surfaceSubtle,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingVertical: 7,
+      borderRadius: 8,
+      alignItems: 'center',
+    },
+    quickChipText: {
+      fontSize: 12,
+      fontWeight: '600',
+      color: colors.ink,
+    },
+    textInput: {
+      backgroundColor: colors.surfaceSubtle,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      fontSize: 14,
+      color: colors.ink,
+    },
+    previewRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginTop: 14,
+      marginBottom: 16,
+      paddingTop: 12,
+      borderTopWidth: 1,
+      borderTopColor: colors.divider,
+    },
+    previewLabel: {
+      fontSize: 13,
+      fontWeight: '500',
+      color: colors.inkSecondary,
+    },
+    previewValue: {
+      fontSize: 15,
+      fontWeight: '700',
+      color: colors.ink,
+    },
+    modalActions: {
+      flexDirection: 'row',
+      gap: 10,
+    },
+    typeRow: {
+      flexDirection: 'row',
+      gap: 8,
+      marginBottom: 12,
+    },
+    typeOption: {
+      flex: 1,
+      paddingVertical: 8,
+      borderRadius: 8,
+      backgroundColor: colors.surfaceSubtle,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: 'center',
+    },
+    typeOptionActive: {
+      backgroundColor: colors.activeSurface,
+      borderColor: colors.activeBorder,
+    },
+    typeOptionText: {
+      fontSize: 13,
+      fontWeight: '500',
+      color: colors.inkSecondary,
+    },
+    typeOptionTextActive: {
+      color: colors.primary,
+      fontWeight: '700',
+    },
+    liveCardPreview: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      padding: 12,
+      borderRadius: 12,
+      borderWidth: 1,
+      marginBottom: 14,
+    },
+    livePreviewThumb: {
+      width: 48,
+      height: 48,
+      borderRadius: 10,
+      alignItems: 'center',
+      justifyContent: 'center',
+      overflow: 'hidden',
+    },
+    livePreviewName: {
+      fontSize: 14,
+      fontWeight: '700',
+    },
+    livePreviewBalance: {
+      fontSize: 13,
+      fontWeight: '600',
+      marginTop: 2,
+    },
+    defaultToggleRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      marginBottom: 18,
+    },
+    defaultToggleTitle: {
+      fontSize: 13,
+      fontWeight: '600',
+      color: colors.ink,
+    },
+    defaultToggleSub: {
+      fontSize: 11,
+      color: colors.inkMuted,
+      marginTop: 1,
+    },
+    toggleTrack: {
+      width: 42,
+      height: 24,
+      borderRadius: 12,
+      backgroundColor: colors.borderStrong,
+      padding: 2,
+      justifyContent: 'center',
+    },
+    toggleTrackActive: {
+      backgroundColor: colors.primary,
+    },
+    toggleKnob: {
+      width: 20,
+      height: 20,
+      borderRadius: 10,
+      backgroundColor: '#FFFFFF',
+    },
+    toggleKnobActive: {
+      alignSelf: 'flex-end',
+    },
+    deleteBtn: {
+      marginTop: 12,
+      paddingVertical: 8,
+      alignItems: 'center',
+    },
+    deleteBtnText: {
+      fontSize: 13,
+      fontWeight: '600',
+      color: colors.danger,
+    },
+    confirmDeleteText: {
+      fontSize: 14,
+      lineHeight: 20,
+      color: colors.inkSecondary,
+      marginBottom: 20,
+    },
+    imagePickerRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      marginBottom: 14,
+    },
+    imagePreviewBox: {
+      width: 64,
+      height: 64,
+      borderRadius: 10,
+      backgroundColor: colors.surfaceSubtle,
+      alignItems: 'center',
+      justifyContent: 'center',
+      overflow: 'hidden',
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    imagePreviewImg: {
+      width: '100%',
+      height: '100%',
+    },
+    imagePickerActions: {
+      flex: 1,
+      gap: 6,
+      alignItems: 'flex-start',
+    },
+    imagePickBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      backgroundColor: colors.surfaceSubtle,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: 8,
+    },
+    imagePickBtnText: {
+      fontSize: 12,
+      fontWeight: '600',
+      color: colors.ink,
+    },
+    imageRemoveBtn: {
+      paddingVertical: 2,
+    },
+    imageRemoveBtnText: {
+      fontSize: 12,
+      fontWeight: '500',
+      color: colors.danger,
+    },
 
-  // Compute All Modal
-  totalHeroBox: {
-    backgroundColor: DS.colors.bg,
-    borderRadius: 12,
-    padding: 16,
-    alignItems: 'center',
-    marginBottom: 14,
-  },
-  totalHeroLabel: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: DS.colors.inkSecondary,
-    marginBottom: 4,
-  },
-  totalHeroValue: {
-    fontSize: 30,
-    fontWeight: '700',
-    color: DS.colors.ink,
-    letterSpacing: -0.6,
-  },
-  totalHeroSub: {
-    fontSize: 12,
-    color: DS.colors.inkMuted,
-    marginTop: 4,
-    fontWeight: '500',
-  },
-  breakdownList: {
-    maxHeight: 240,
-    marginBottom: 16,
-  },
-  breakdownRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 11,
-  },
-  rowBorder: {
-    borderBottomWidth: 1,
-    borderBottomColor: DS.colors.divider,
-  },
-  breakdownName: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: DS.colors.ink,
-  },
-  breakdownMeta: {
-    fontSize: 12,
-    color: DS.colors.inkMuted,
-    marginTop: 1,
-  },
-  breakdownAmount: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: DS.colors.ink,
-  },
-});
+    // Compute All Modal
+    totalHeroBox: {
+      backgroundColor: colors.bg,
+      borderRadius: 12,
+      padding: 16,
+      alignItems: 'center',
+      marginBottom: 14,
+    },
+    totalHeroLabel: {
+      fontSize: 12,
+      fontWeight: '500',
+      color: colors.inkSecondary,
+      marginBottom: 4,
+    },
+    totalHeroValue: {
+      fontSize: 30,
+      fontWeight: '800',
+      color: colors.ink,
+      letterSpacing: -0.6,
+    },
+    totalHeroSub: {
+      fontSize: 12,
+      color: colors.inkMuted,
+      marginTop: 4,
+      fontWeight: '500',
+    },
+    breakdownList: {
+      maxHeight: 240,
+      marginBottom: 16,
+    },
+    breakdownRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingVertical: 11,
+    },
+    rowBorder: {
+      borderBottomWidth: 1,
+      borderBottomColor: colors.divider,
+    },
+    breakdownName: {
+      fontSize: 14,
+      fontWeight: '600',
+      color: colors.ink,
+    },
+    breakdownMeta: {
+      fontSize: 12,
+      color: colors.inkMuted,
+      marginTop: 1,
+    },
+    breakdownAmount: {
+      fontSize: 15,
+      fontWeight: '700',
+      color: colors.ink,
+    },
+  });

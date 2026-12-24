@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -10,6 +9,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { AppModal } from '@/components/ui/app-modal';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { FontAwesome, FontAwesome5 } from '@expo/vector-icons';
 import { AppLayout } from '@/components/navigation/app-layout';
@@ -18,7 +18,8 @@ import { FilterChips, type FilterChipOption } from '@/components/ui/filter-chips
 import { Pagination } from '@/components/ui/pagination';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useOffline } from '@/components/offline/offline-provider';
-import { DS } from '@/constants/design-system';
+import { useAppSettings } from '@/components/settings/app-settings-provider';
+import { DS, type ThemeColors } from '@/constants/design-system';
 import {
   WalletRepository,
   isMissingWalletTableError,
@@ -65,6 +66,8 @@ export default function CashHistoryScreen() {
 
 function CashHistoryContent({ initialWalletId }: { initialWalletId: number | null }) {
   const { syncVersion } = useOffline();
+  const { colors } = useAppSettings();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [loading, setLoading] = useState(true);
   const [filtering, setFiltering] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -193,6 +196,40 @@ function CashHistoryContent({ initialWalletId }: { initialWalletId: number | nul
     return transactions.slice(start, start + PAGE_SIZE);
   }, [transactions, page]);
 
+  const groupedTransactions = useMemo(() => {
+    const groups: { label: string; items: WalletTransactionWithWallet[] }[] = [];
+    const todayStr = new Date().toDateString();
+    const yest = new Date();
+    yest.setDate(yest.getDate() - 1);
+    const yesterdayStr = yest.toDateString();
+
+    for (const item of paginatedTransactions) {
+      let label = 'Earlier';
+      try {
+        const d = new Date(item.created_at);
+        if (!isNaN(d.getTime())) {
+          const ds = d.toDateString();
+          if (ds === todayStr) label = 'Today';
+          else if (ds === yesterdayStr) label = 'Yesterday';
+          else {
+            label = d.toLocaleDateString(undefined, {
+              month: 'short',
+              day: 'numeric',
+              year: 'numeric',
+            });
+          }
+        }
+      } catch {}
+      const last = groups[groups.length - 1];
+      if (last && last.label === label) {
+        last.items.push(item);
+      } else {
+        groups.push({ label, items: [item] });
+      }
+    }
+    return groups;
+  }, [paginatedTransactions]);
+
   const formatShortDateTime = (dateStr: string) => {
     try {
       const d = new Date(dateStr);
@@ -274,14 +311,16 @@ function CashHistoryContent({ initialWalletId }: { initialWalletId: number | nul
         }
       >
         <ScrollView
-          style={styles.container}
+          style={[styles.container, { backgroundColor: colors.bg }]}
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
+          scrollEventThrottle={16}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
               onRefresh={() => loadData('refresh')}
-              colors={[DS.colors.primary]}
+              colors={[colors.primary]}
+              tintColor={colors.primary}
             />
           }
         >
@@ -307,7 +346,7 @@ function CashHistoryContent({ initialWalletId }: { initialWalletId: number | nul
                   <View style={styles.summaryCol}>
                     <Text style={styles.summaryLabel}>In</Text>
                     <Text
-                      style={[styles.summaryValue, { color: DS.colors.primary }]}
+                      style={[styles.summaryValue, { color: colors.success }]}
                       numberOfLines={1}
                     >
                       +{formatPHP(stats.totalIn)}
@@ -317,7 +356,7 @@ function CashHistoryContent({ initialWalletId }: { initialWalletId: number | nul
                   <View style={styles.summaryCol}>
                     <Text style={styles.summaryLabel}>Out</Text>
                     <Text
-                      style={[styles.summaryValue, { color: DS.colors.danger }]}
+                      style={[styles.summaryValue, { color: colors.danger }]}
                       numberOfLines={1}
                     >
                       −{formatPHP(stats.totalOut)}
@@ -370,7 +409,7 @@ function CashHistoryContent({ initialWalletId }: { initialWalletId: number | nul
                   <FontAwesome5
                     name="search"
                     size={13}
-                    color={DS.colors.inkMuted}
+                    color={colors.inkMuted}
                     style={{ marginRight: 8 }}
                   />
                   <TextInput
@@ -380,7 +419,7 @@ function CashHistoryContent({ initialWalletId }: { initialWalletId: number | nul
                       setPage(1);
                     }}
                     placeholder="Search reason, wallet, or receipt..."
-                    placeholderTextColor={DS.colors.inkMuted}
+                    placeholderTextColor={colors.inkMuted}
                     style={styles.searchInput}
                   />
                   {searchQuery.length > 0 && (
@@ -391,7 +430,7 @@ function CashHistoryContent({ initialWalletId }: { initialWalletId: number | nul
                       }}
                       hitSlop={8}
                     >
-                      <FontAwesome5 name="times-circle" size={14} color={DS.colors.inkMuted} />
+                      <FontAwesome5 name="times-circle" size={14} color={colors.inkMuted} />
                     </Pressable>
                   )}
                 </View>
@@ -423,7 +462,7 @@ function CashHistoryContent({ initialWalletId }: { initialWalletId: number | nul
                           <Text style={styles.selectedWalletText} numberOfLines={1}>
                             {selectedWallet.name}
                           </Text>
-                          <FontAwesome5 name="times" size={10} color={DS.colors.ink} />
+                          <FontAwesome5 name="times" size={10} color={colors.ink} />
                         </Pressable>
                       ) : null
                     }
@@ -453,12 +492,12 @@ function CashHistoryContent({ initialWalletId }: { initialWalletId: number | nul
                   <View style={styles.listGap}>
                     {filtering && !loading ? (
                       <View style={styles.filteringBanner}>
-                        <ActivityIndicator size="small" color={DS.colors.inkSecondary} />
+                        <ActivityIndicator size="small" color={colors.inkSecondary} />
                         <Text style={styles.filteringText}>Filtering history...</Text>
                       </View>
                     ) : null}
                     {[1, 2, 3, 4, 5].map((i) => (
-                      <Skeleton key={i} height={60} borderRadius={12} />
+                      <Skeleton key={i} height={60} borderRadius={14} />
                     ))}
                   </View>
                 ) : paginatedTransactions.length === 0 ? (
@@ -473,76 +512,128 @@ function CashHistoryContent({ initialWalletId }: { initialWalletId: number | nul
                   </View>
                 ) : (
                   <>
-                    <View style={styles.listCard}>
-                      {paginatedTransactions.map((item, idx) => {
-                        const isPositive = item.amount >= 0;
-                        const isLast = idx === paginatedTransactions.length - 1;
-                        const walletName = item.wallet?.name || `Wallet #${item.wallet_id}`;
+                    {groupedTransactions.map((group) => (
+                      <View key={group.label} style={{ marginBottom: 14 }}>
+                        <Text
+                          style={[
+                            styles.dateGroupHeader,
+                            { color: colors.inkMuted },
+                          ]}
+                        >
+                          {group.label}
+                        </Text>
+                        <View
+                          style={[
+                            styles.listCard,
+                            {
+                              backgroundColor: colors.surface,
+                              borderColor: colors.border,
+                            },
+                          ]}
+                        >
+                          {group.items.map((item, idx) => {
+                            const isPositive = item.amount >= 0;
+                            const isLast = idx === group.items.length - 1;
+                            const walletName = item.wallet?.name || `Wallet #${item.wallet_id}`;
+                            const globalIndex =
+                              (page - 1) * PAGE_SIZE +
+                              paginatedTransactions.findIndex((t) => t.id === item.id) +
+                              1;
 
-                        return (
-                          <Pressable
-                            key={item.id}
-                            onPress={() => setSelectedTx(item)}
-                            style={({ pressed }) => [
-                              styles.txRow,
-                              !isLast && styles.rowBorder,
-                              pressed && { backgroundColor: DS.colors.surfaceSubtle },
-                            ]}
-                          >
-                            <View
-                              style={[
-                                styles.dot,
-                                {
-                                  backgroundColor: isPositive
-                                    ? DS.colors.primary
-                                    : DS.colors.danger,
-                                },
-                              ]}
-                            />
-
-                            <View style={styles.rowCenter}>
-                              <View style={styles.reasonLine}>
-                                <Text style={styles.reasonText} numberOfLines={1}>
-                                  {item.reason}
-                                </Text>
-                                <View style={styles.typeTag}>
-                                  <Text style={styles.typeTagText}>
-                                    {getTypeLabel(item.transaction_type)}
-                                  </Text>
-                                </View>
-                              </View>
-                              <Text style={styles.metaLine} numberOfLines={1}>
-                                {walletName} · {formatPHP(item.previous_balance)} →{' '}
-                                {formatPHP(item.new_balance)} ·{' '}
-                                {formatShortDateTime(item.created_at)}
-                              </Text>
-                            </View>
-
-                            <View style={styles.rowRight}>
-                              <Text
-                                style={[
-                                  styles.amountText,
-                                  {
-                                    color: isPositive
-                                      ? DS.colors.primary
-                                      : DS.colors.danger,
+                            return (
+                              <Pressable
+                                key={item.id}
+                                onPress={() => setSelectedTx(item)}
+                                style={({ pressed }) => [
+                                  styles.txRow,
+                                  !isLast && {
+                                    borderBottomWidth: 1,
+                                    borderBottomColor: colors.divider,
                                   },
+                                  pressed && { backgroundColor: colors.surfaceSubtle },
                                 ]}
                               >
-                                {isPositive ? '+' : '−'}
-                                {formatPHP(Math.abs(item.amount))}
-                              </Text>
-                              <FontAwesome5
-                                name="chevron-right"
-                                size={10}
-                                color={DS.colors.inkMuted}
-                                style={{ marginLeft: 8 }}
-                              />
-                            </View>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
+                                <View
+                                  style={[
+                                    styles.txNumberBadge,
+                                    {
+                                      backgroundColor: isPositive
+                                        ? colors.primarySoft
+                                        : colors.dangerSoft,
+                                    },
+                                  ]}
+                                >
+                                  <Text
+                                    style={[
+                                      styles.txNumberText,
+                                      {
+                                        color: isPositive ? colors.primary : colors.danger,
+                                      },
+                                    ]}
+                                  >
+                                    {globalIndex}
+                                  </Text>
+                                </View>
+
+                                <View style={styles.rowCenter}>
+                                  <View style={styles.reasonLine}>
+                                    <Text
+                                      style={[styles.reasonText, { color: colors.ink }]}
+                                      numberOfLines={1}
+                                    >
+                                      {item.reason}
+                                    </Text>
+                                    <View
+                                      style={[
+                                        styles.typeTag,
+                                        { backgroundColor: colors.surfaceSubtle },
+                                      ]}
+                                    >
+                                      <Text
+                                        style={[
+                                          styles.typeTagText,
+                                          { color: colors.inkSecondary },
+                                        ]}
+                                      >
+                                        {getTypeLabel(item.transaction_type)}
+                                      </Text>
+                                    </View>
+                                  </View>
+                                  <Text
+                                    style={[styles.metaLine, { color: colors.inkMuted }]}
+                                    numberOfLines={1}
+                                  >
+                                    {walletName} · {formatShortDateTime(item.created_at)}
+                                  </Text>
+                                </View>
+
+                                <View style={styles.rowRight}>
+                                  <Text
+                                    style={[
+                                      styles.amountText,
+                                      {
+                                        color: isPositive
+                                          ? colors.success
+                                          : colors.danger,
+                                      },
+                                    ]}
+                                  >
+                                    {isPositive ? '+' : '−'}
+                                    {formatPHP(Math.abs(item.amount))}
+                                  </Text>
+                                  <FontAwesome5
+                                    name="chevron-right"
+                                    size={10}
+                                    color={colors.inkMuted}
+                                    style={{ marginLeft: 8 }}
+                                  />
+                                </View>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                      </View>
+                    ))}
 
                     <Pagination
                       currentPage={page}
@@ -558,7 +649,7 @@ function CashHistoryContent({ initialWalletId }: { initialWalletId: number | nul
         </ScrollView>
 
         {/* Transaction Detail Modal */}
-        <Modal
+        <AppModal
           visible={selectedTx !== null}
           transparent
           animationType="fade"
@@ -571,7 +662,7 @@ function CashHistoryContent({ initialWalletId }: { initialWalletId: number | nul
                 <View style={styles.modalHeader}>
                   <Text style={styles.modalTitle}>Transaction Details</Text>
                   <Pressable onPress={() => setSelectedTx(null)} hitSlop={8}>
-                    <FontAwesome name="times" size={16} color={DS.colors.inkMuted} />
+                    <FontAwesome name="times" size={16} color={colors.inkMuted} />
                   </Pressable>
                 </View>
 
@@ -591,7 +682,7 @@ function CashHistoryContent({ initialWalletId }: { initialWalletId: number | nul
                       styles.detailHeroAmount,
                       {
                         color:
-                          selectedTx.amount >= 0 ? DS.colors.primaryDark : DS.colors.danger,
+                          selectedTx.amount >= 0 ? colors.success : colors.danger,
                       },
                     ]}
                   >
@@ -668,364 +759,384 @@ function CashHistoryContent({ initialWalletId }: { initialWalletId: number | nul
               </View>
             ) : null}
           </View>
-        </Modal>
+        </AppModal>
       </AppLayout>
     </>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: DS.colors.bg,
-  },
-  content: {
-    padding: 16,
-    paddingBottom: 48,
-  },
-  inner: {
-    width: '100%',
-    maxWidth: DS.layout.maxWidth,
-    alignSelf: 'center',
-  },
-  headerBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    backgroundColor: DS.colors.surfaceSubtle,
-  },
-  headerBtnText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: DS.colors.ink,
-  },
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: colors.bg,
+    },
+    content: {
+      padding: 16,
+      paddingBottom: 48,
+    },
+    inner: {
+      width: '100%',
+      maxWidth: DS.layout.maxWidth,
+      alignSelf: 'center',
+    },
+    headerBtn: {
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: 8,
+      backgroundColor: colors.surfaceSubtle,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    headerBtnText: {
+      fontSize: 12,
+      fontWeight: '600',
+      color: colors.ink,
+    },
 
-  // Summary Strip
-  summaryStrip: {
-    ...DS.card,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 14,
-    paddingHorizontal: 8,
-    marginBottom: 12,
-  },
-  summaryCol: {
-    flex: 1,
-    alignItems: 'center',
-    paddingHorizontal: 4,
-  },
-  verticalDivider: {
-    width: 1,
-    height: 28,
-    backgroundColor: DS.colors.divider,
-  },
-  summaryLabel: {
-    fontSize: 11,
-    fontWeight: '500',
-    color: DS.colors.inkMuted,
-    marginBottom: 2,
-  },
-  summaryValue: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: DS.colors.ink,
-    letterSpacing: -0.2,
-  },
+    // Summary Strip
+    summaryStrip: {
+      backgroundColor: colors.surface,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: colors.border,
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingVertical: 14,
+      paddingHorizontal: 8,
+      marginBottom: 12,
+    },
+    summaryCol: {
+      flex: 1,
+      alignItems: 'center',
+      paddingHorizontal: 4,
+    },
+    verticalDivider: {
+      width: 1,
+      height: 28,
+      backgroundColor: colors.divider,
+    },
+    summaryLabel: {
+      fontSize: 11,
+      fontWeight: '500',
+      color: colors.inkMuted,
+      marginBottom: 2,
+    },
+    summaryValue: {
+      fontSize: 14,
+      fontWeight: '700',
+      color: colors.ink,
+      letterSpacing: -0.2,
+    },
 
-  // Segmented Control
-  segmentedTrack: {
-    flexDirection: 'row',
-    backgroundColor: DS.colors.surfaceSubtle,
-    borderRadius: 10,
-    padding: 3,
-    marginBottom: 10,
-  },
-  segmentBtn: {
-    flex: 1,
-    paddingVertical: 7,
-    alignItems: 'center',
-    borderRadius: 8,
-  },
-  segmentBtnActive: {
-    backgroundColor: DS.colors.surface,
-    ...DS.subtleShadow,
-  },
-  segmentText: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: DS.colors.inkSecondary,
-  },
-  segmentTextActive: {
-    color: DS.colors.ink,
-    fontWeight: '600',
-  },
+    // Segmented Control
+    segmentedTrack: {
+      flexDirection: 'row',
+      backgroundColor: colors.surfaceSubtle,
+      borderRadius: 10,
+      padding: 3,
+      marginBottom: 10,
+    },
+    segmentBtn: {
+      flex: 1,
+      paddingVertical: 7,
+      alignItems: 'center',
+      borderRadius: 8,
+    },
+    segmentBtnActive: {
+      backgroundColor: colors.surface,
+      ...DS.subtleShadow,
+    },
+    segmentText: {
+      fontSize: 13,
+      fontWeight: '500',
+      color: colors.inkSecondary,
+    },
+    segmentTextActive: {
+      color: colors.ink,
+      fontWeight: '700',
+    },
 
-  // Search
-  searchBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: DS.colors.surface,
-    borderWidth: 1,
-    borderColor: DS.colors.border,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    height: 40,
-    marginBottom: 10,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 14,
-    color: DS.colors.ink,
-    paddingVertical: 0,
-  },
+    // Search
+    searchBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 12,
+      paddingHorizontal: 12,
+      height: 40,
+      marginBottom: 10,
+    },
+    searchInput: {
+      flex: 1,
+      fontSize: 14,
+      color: colors.ink,
+      paddingVertical: 0,
+    },
 
-  // Filter Chips
-  filtersBlock: {
-    gap: 8,
-    marginBottom: 14,
-  },
-  selectedWalletRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  selectedWalletChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: DS.colors.activeSurface,
-    borderWidth: 1,
-    borderColor: '#9CA3AF',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: DS.radius.full,
-    maxWidth: '100%',
-  },
-  selectedWalletText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: DS.colors.ink,
-    flexShrink: 1,
-  },
-  filteringBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 6,
-  },
-  filteringText: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: DS.colors.inkSecondary,
-  },
+    // Filter Chips
+    filtersBlock: {
+      gap: 8,
+      marginBottom: 14,
+    },
+    selectedWalletChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      backgroundColor: colors.activeSurface,
+      borderWidth: 1,
+      borderColor: colors.activeBorder,
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: DS.radius.full,
+      maxWidth: '100%',
+    },
+    selectedWalletText: {
+      fontSize: 12,
+      fontWeight: '600',
+      color: colors.ink,
+      flexShrink: 1,
+    },
+    filteringBanner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+      paddingVertical: 6,
+    },
+    filteringText: {
+      fontSize: 12,
+      fontWeight: '500',
+      color: colors.inkSecondary,
+    },
 
-  // List
-  listGap: {
-    gap: 8,
-  },
-  listCard: {
-    ...DS.card,
-    overflow: 'hidden',
-  },
-  txRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-  },
-  rowBorder: {
-    borderBottomWidth: 1,
-    borderBottomColor: DS.colors.divider,
-  },
-  dot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    marginRight: 12,
-    flexShrink: 0,
-  },
-  rowCenter: {
-    flex: 1,
-    marginRight: 12,
-  },
-  reasonLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 2,
-  },
-  reasonText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: DS.colors.ink,
-    flexShrink: 1,
-  },
-  typeTag: {
-    backgroundColor: DS.colors.surfaceSubtle,
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: 5,
-    flexShrink: 0,
-  },
-  typeTagText: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: DS.colors.inkSecondary,
-  },
-  metaLine: {
-    fontSize: 12,
-    color: DS.colors.inkMuted,
-  },
-  rowRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexShrink: 0,
-  },
-  amountText: {
-    fontSize: 13,
-    fontWeight: '700',
-    flexShrink: 0,
-  },
+    // List
+    listGap: {
+      gap: 8,
+    },
+    listCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: colors.border,
+      overflow: 'hidden',
+    },
+    txRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingVertical: 12,
+      paddingHorizontal: 14,
+    },
+    dateGroupHeader: {
+      fontSize: 12,
+      fontWeight: '700',
+      marginBottom: 8,
+      marginLeft: 2,
+      letterSpacing: 0.2,
+    },
+    txNumberBadge: {
+      minWidth: 28,
+      height: 28,
+      borderRadius: 9,
+      paddingHorizontal: 6,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginRight: 12,
+      flexShrink: 0,
+    },
+    txNumberText: {
+      fontSize: 12,
+      fontWeight: '700',
+    },
+    rowCenter: {
+      flex: 1,
+      marginRight: 12,
+    },
+    reasonLine: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      marginBottom: 2,
+    },
+    reasonText: {
+      fontSize: 14,
+      fontWeight: '600',
+      color: colors.ink,
+      flexShrink: 1,
+    },
+    typeTag: {
+      backgroundColor: colors.surfaceSubtle,
+      paddingHorizontal: 6,
+      paddingVertical: 1,
+      borderRadius: 5,
+      flexShrink: 0,
+    },
+    typeTagText: {
+      fontSize: 10,
+      fontWeight: '600',
+      color: colors.inkSecondary,
+    },
+    metaLine: {
+      fontSize: 12,
+      color: colors.inkMuted,
+    },
+    rowRight: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      flexShrink: 0,
+    },
+    amountText: {
+      fontSize: 13,
+      fontWeight: '700',
+      flexShrink: 0,
+    },
 
-  // Detail Modal
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(17, 24, 39, 0.4)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  modalCard: {
-    backgroundColor: DS.colors.surface,
-    borderRadius: 16,
-    padding: 20,
-    width: '100%',
-    maxWidth: 380,
-    maxHeight: '85%',
-    ...DS.floatingShadow,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 14,
-  },
-  modalTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: DS.colors.ink,
-  },
-  detailHero: {
-    backgroundColor: DS.colors.surfaceSubtle,
-    borderRadius: 12,
-    padding: 16,
-    alignItems: 'center',
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: DS.colors.border,
-  },
-  detailHeroTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 6,
-  },
-  detailTypeBadge: {
-    backgroundColor: DS.colors.activeSurface,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  detailTypeBadgeText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: DS.colors.ink,
-  },
-  detailDirectionText: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: DS.colors.inkSecondary,
-  },
-  detailHeroAmount: {
-    fontSize: 28,
-    fontWeight: '700',
-    letterSpacing: -0.5,
-  },
-  pendingSyncBadge: {
-    marginTop: 8,
-    backgroundColor: DS.colors.warningSoft,
-    borderWidth: 1,
-    borderColor: '#FDE68A',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  pendingSyncBadgeText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: DS.colors.warningDark,
-  },
-  detailScroll: {
-    maxHeight: 260,
-    marginBottom: 16,
-  },
-  detailRow: {
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: DS.colors.divider,
-  },
-  detailLabel: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: DS.colors.inkMuted,
-    marginBottom: 3,
-  },
-  detailValue: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: DS.colors.ink,
-  },
-  detailReasonValue: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: DS.colors.ink,
-    lineHeight: 20,
-  },
-  detailActions: {
-    flexDirection: 'row',
-    gap: 10,
-  },
+    // Detail Modal
+    modalOverlay: {
+      flex: 1,
+      backgroundColor: colors.overlay,
+      justifyContent: 'center',
+      alignItems: 'center',
+      padding: 20,
+    },
+    modalCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 20,
+      width: '100%',
+      maxWidth: 380,
+      maxHeight: '85%',
+      ...DS.floatingShadow,
+    },
+    modalHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 14,
+    },
+    modalTitle: {
+      fontSize: 17,
+      fontWeight: '700',
+      color: colors.ink,
+    },
+    detailHero: {
+      backgroundColor: colors.surfaceSubtle,
+      borderRadius: 14,
+      padding: 16,
+      alignItems: 'center',
+      marginBottom: 14,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    detailHeroTop: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      marginBottom: 6,
+    },
+    detailTypeBadge: {
+      backgroundColor: colors.activeSurface,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: 6,
+    },
+    detailTypeBadgeText: {
+      fontSize: 11,
+      fontWeight: '600',
+      color: colors.ink,
+    },
+    detailDirectionText: {
+      fontSize: 12,
+      fontWeight: '500',
+      color: colors.inkSecondary,
+    },
+    detailHeroAmount: {
+      fontSize: 28,
+      fontWeight: '800',
+      letterSpacing: -0.5,
+    },
+    pendingSyncBadge: {
+      marginTop: 8,
+      backgroundColor: colors.warningSoft,
+      borderWidth: 1,
+      borderColor: colors.warning,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: 6,
+    },
+    pendingSyncBadgeText: {
+      fontSize: 11,
+      fontWeight: '600',
+      color: colors.warningDark,
+    },
+    detailScroll: {
+      maxHeight: 260,
+      marginBottom: 16,
+    },
+    detailRow: {
+      paddingVertical: 10,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.divider,
+    },
+    detailLabel: {
+      fontSize: 11,
+      fontWeight: '600',
+      color: colors.inkMuted,
+      marginBottom: 3,
+    },
+    detailValue: {
+      fontSize: 14,
+      fontWeight: '600',
+      color: colors.ink,
+    },
+    detailReasonValue: {
+      fontSize: 14,
+      fontWeight: '500',
+      color: colors.ink,
+      lineHeight: 20,
+    },
+    detailActions: {
+      flexDirection: 'row',
+      gap: 10,
+    },
 
-  // Empty State
-  emptyCard: {
-    ...DS.card,
-    padding: 28,
-    alignItems: 'center',
-    marginTop: 8,
-  },
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: DS.colors.ink,
-    marginBottom: 4,
-  },
-  emptySubtitle: {
-    fontSize: 13,
-    color: DS.colors.inkSecondary,
-    textAlign: 'center',
-    lineHeight: 19,
-    marginBottom: 16,
-    maxWidth: 300,
-  },
-  resetBtn: {
-    backgroundColor: DS.colors.surfaceSubtle,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 8,
-  },
-  resetBtnText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: DS.colors.ink,
-  },
-});
+    // Empty State
+    emptyCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 28,
+      alignItems: 'center',
+      marginTop: 8,
+    },
+    emptyTitle: {
+      fontSize: 16,
+      fontWeight: '600',
+      color: colors.ink,
+      marginBottom: 4,
+    },
+    emptySubtitle: {
+      fontSize: 13,
+      color: colors.inkSecondary,
+      textAlign: 'center',
+      lineHeight: 19,
+      marginBottom: 16,
+      maxWidth: 300,
+    },
+    resetBtn: {
+      backgroundColor: colors.surfaceSubtle,
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      borderRadius: 8,
+    },
+    resetBtnText: {
+      fontSize: 13,
+      fontWeight: '600',
+      color: colors.ink,
+    },
+  });

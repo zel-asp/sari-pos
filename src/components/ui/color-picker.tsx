@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { FontAwesome5 } from '@expo/vector-icons';
-import { DS } from '@/constants/design-system';
+import { useAppSettings } from '@/components/settings/app-settings-provider';
+import { type ThemeColors } from '@/constants/design-system';
 
 export const SOLID_CARD_COLORS: { hex: string; label: string }[] = [
   { hex: '#FFFFFF', label: 'White' },
@@ -102,6 +103,8 @@ interface WalletColorPickerProps {
 }
 
 export function WalletColorPicker({ value, onChange }: WalletColorPickerProps) {
+  const { colors } = useAppSettings();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const normalizedValue = (value || '#FFFFFF').toUpperCase();
   const [selectedHue, setSelectedHue] = useState<number>(() => hexToHue(normalizedValue));
   const [prevValue, setPrevValue] = useState<string>(normalizedValue);
@@ -154,7 +157,7 @@ export function WalletColorPicker({ value, onChange }: WalletColorPickerProps) {
               accessibilityLabel={preset.label}
             >
               {selected ? (
-                <FontAwesome5 name="check" size={11} color={dark ? '#FFFFFF' : DS.colors.ink} />
+                <FontAwesome5 name="check" size={11} color={dark ? '#FFFFFF' : '#141414'} />
               ) : null}
             </Pressable>
           );
@@ -207,7 +210,7 @@ export function WalletColorPicker({ value, onChange }: WalletColorPickerProps) {
                   <FontAwesome5
                     name="check"
                     size={9}
-                    color={isColorDark(shadeHex) ? '#FFFFFF' : DS.colors.ink}
+                    color={isColorDark(shadeHex) ? '#FFFFFF' : '#141414'}
                   />
                 ) : null}
               </Pressable>
@@ -228,7 +231,7 @@ export function WalletColorPicker({ value, onChange }: WalletColorPickerProps) {
             value={hexInput}
             onChangeText={handleHexChange}
             placeholder="#10B981"
-            placeholderTextColor={DS.colors.inkMuted}
+            placeholderTextColor={colors.inkMuted}
             autoCapitalize="characters"
             autoCorrect={false}
             maxLength={7}
@@ -241,106 +244,107 @@ export function WalletColorPicker({ value, onChange }: WalletColorPickerProps) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    marginBottom: 14,
-  },
-  presetsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-    marginBottom: 12,
-  },
-  presetSwatch: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(17, 24, 39, 0.12)',
-  },
-  whiteSwatchBorder: {
-    borderColor: '#D1D5DB',
-  },
-  presetSwatchSelected: {
-    borderWidth: 2,
-    borderColor: DS.colors.ink,
-    transform: [{ scale: 1.08 }],
-  },
-  customBox: {
-    backgroundColor: DS.colors.surfaceSubtle,
-    borderRadius: 12,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: DS.colors.border,
-  },
-  subLabel: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: DS.colors.inkSecondary,
-    marginBottom: 6,
-  },
-  hueBar: {
-    flexDirection: 'row',
-    height: 26,
-    borderRadius: 8,
-    overflow: 'hidden',
-    marginBottom: 10,
-  },
-  hueSegment: {
-    flex: 1,
-    height: '100%',
-  },
-  hueSegmentActive: {
-    borderWidth: 2,
-    borderColor: '#FFFFFF',
-  },
-  shadeBar: {
-    flexDirection: 'row',
-    gap: 6,
-    marginBottom: 10,
-  },
-  shadeSegment: {
-    flex: 1,
-    height: 28,
-    borderRadius: 7,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(17, 24, 39, 0.1)',
-  },
-  shadeSegmentActive: {
-    borderWidth: 2,
-    borderColor: DS.colors.ink,
-  },
-  hexRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  hexPreview: {
-    width: 30,
-    height: 30,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#D1D5DB',
-  },
-  hexInput: {
-    flex: 1,
-    backgroundColor: DS.colors.surface,
-    borderWidth: 1,
-    borderColor: DS.colors.border,
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    fontSize: 13,
-    fontWeight: '600',
-    color: DS.colors.ink,
-  },
-  hexHint: {
-    fontSize: 11,
-    color: DS.colors.inkMuted,
-    fontWeight: '500',
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    container: {
+      marginBottom: 14,
+    },
+    presetsRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 10,
+      marginBottom: 12,
+    },
+    presetSwatch: {
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+    },
+    whiteSwatchBorder: {
+      borderColor: colors.borderStrong,
+    },
+    presetSwatchSelected: {
+      borderWidth: 2,
+      borderColor: colors.ink,
+      transform: [{ scale: 1.08 }],
+    },
+    customBox: {
+      backgroundColor: colors.surfaceSubtle,
+      borderRadius: 12,
+      padding: 12,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    subLabel: {
+      fontSize: 11,
+      fontWeight: '600',
+      color: colors.inkSecondary,
+      marginBottom: 6,
+    },
+    hueBar: {
+      flexDirection: 'row',
+      height: 26,
+      borderRadius: 8,
+      overflow: 'hidden',
+      marginBottom: 10,
+    },
+    hueSegment: {
+      flex: 1,
+      height: '100%',
+    },
+    hueSegmentActive: {
+      borderWidth: 2,
+      borderColor: '#FFFFFF',
+    },
+    shadeBar: {
+      flexDirection: 'row',
+      gap: 6,
+      marginBottom: 10,
+    },
+    shadeSegment: {
+      flex: 1,
+      height: 28,
+      borderRadius: 7,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    shadeSegmentActive: {
+      borderWidth: 2,
+      borderColor: colors.ink,
+    },
+    hexRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+    hexPreview: {
+      width: 30,
+      height: 30,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+    },
+    hexInput: {
+      flex: 1,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 8,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      fontSize: 13,
+      fontWeight: '600',
+      color: colors.ink,
+    },
+    hexHint: {
+      fontSize: 11,
+      color: colors.inkMuted,
+      fontWeight: '500',
+    },
+  });

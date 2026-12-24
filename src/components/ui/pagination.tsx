@@ -1,7 +1,7 @@
 import React from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { FontAwesome5 } from '@expo/vector-icons';
-import { DS } from '@/constants/design-system';
+import { useAppSettings } from '@/components/settings/app-settings-provider';
 
 interface PaginationProps {
   currentPage: number;
@@ -16,21 +16,24 @@ export function Pagination({
   totalItems,
   pageSize = 15,
   onPageChange,
+  itemName = 'items',
 }: PaginationProps) {
+  const { colors } = useAppSettings();
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
 
-  if (totalItems <= pageSize) {
-    return null;
-  }
+  if (totalItems === 0 || totalPages <= 1) return null;
+
+  const startItem = (currentPage - 1) * pageSize + 1;
+  const endItem = Math.min(currentPage * pageSize, totalItems);
 
   const getPageNumbers = () => {
     const pages: (number | string)[] = [];
     if (totalPages <= 5) {
       for (let i = 1; i <= totalPages; i++) pages.push(i);
     } else if (currentPage <= 3) {
-      pages.push(1, 2, 3, '...', totalPages);
+      pages.push(1, 2, 3, 4, '...', totalPages);
     } else if (currentPage >= totalPages - 2) {
-      pages.push(1, '...', totalPages - 2, totalPages - 1, totalPages);
+      pages.push(1, '...', totalPages - 3, totalPages - 2, totalPages - 1, totalPages);
     } else {
       pages.push(1, '...', currentPage - 1, currentPage, currentPage + 1, '...', totalPages);
     }
@@ -38,88 +41,81 @@ export function Pagination({
   };
 
   return (
-    <View style={styles.container}>
-      <Pressable
-        onPress={() => onPageChange(currentPage - 1)}
-        disabled={currentPage <= 1}
-        style={({ pressed }) => [
-          styles.navButton,
-          currentPage <= 1 && styles.navButtonDisabled,
-          pressed && currentPage > 1 && { opacity: 0.7 },
-        ]}
-      >
-        <FontAwesome5
-          name="chevron-left"
-          size={10}
-          color={currentPage <= 1 ? DS.colors.inkMuted : DS.colors.ink}
-        />
-        <Text
-          style={[
-            styles.navButtonText,
-            currentPage <= 1 && styles.navButtonTextDisabled,
+    <View style={[styles.container, { borderTopColor: colors.divider }]}>
+      <Text style={[styles.infoText, { color: colors.inkMuted }]}>
+        {startItem}–{endItem} of {totalItems} {itemName}
+      </Text>
+
+      <View style={styles.controlsRow}>
+        <Pressable
+          onPress={() => onPageChange(Math.max(1, currentPage - 1))}
+          disabled={currentPage === 1}
+          style={({ pressed }) => [
+            styles.navBtn,
+            { backgroundColor: colors.surfaceSubtle, borderColor: colors.border },
+            currentPage === 1 && styles.disabled,
+            pressed && { opacity: 0.7 },
           ]}
         >
-          Prev
-        </Text>
-      </Pressable>
+          <FontAwesome5
+            name="chevron-left"
+            size={10}
+            color={currentPage === 1 ? colors.inkMuted : colors.ink}
+          />
+        </Pressable>
 
-      <View style={styles.pagesList}>
-        {getPageNumbers().map((p, idx) => {
-          if (typeof p === 'string') {
-            return (
-              <Text key={`ellipsis-${idx}`} style={styles.ellipsisText}>
+        <View style={styles.pagesList}>
+          {getPageNumbers().map((p, idx) =>
+            p === '...' ? (
+              <Text key={`dots-${idx}`} style={[styles.ellipsis, { color: colors.inkMuted }]}>
                 …
               </Text>
-            );
-          }
-
-          const isActive = p === currentPage;
-          return (
-            <Pressable
-              key={`page-${p}`}
-              onPress={() => onPageChange(p)}
-              style={({ pressed }) => [
-                styles.pageNumberBtn,
-                isActive && styles.pageNumberBtnActive,
-                pressed && { opacity: 0.75 },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.pageNumberText,
-                  isActive && styles.pageNumberTextActive,
+            ) : (
+              <Pressable
+                key={`page-${p}`}
+                onPress={() => onPageChange(Number(p))}
+                style={({ pressed }) => [
+                  styles.pageBtn,
+                  {
+                    backgroundColor:
+                      currentPage === p ? colors.primary : colors.surfaceSubtle,
+                    borderColor:
+                      currentPage === p ? colors.primary : colors.border,
+                  },
+                  pressed && { opacity: 0.8 },
                 ]}
               >
-                {p}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+                <Text
+                  style={[
+                    styles.pageText,
+                    { color: currentPage === p ? '#FFFFFF' : colors.inkSecondary },
+                    currentPage === p && styles.pageTextActive,
+                  ]}
+                >
+                  {p}
+                </Text>
+              </Pressable>
+            ),
+          )}
+        </View>
 
-      <Pressable
-        onPress={() => onPageChange(currentPage + 1)}
-        disabled={currentPage >= totalPages}
-        style={({ pressed }) => [
-          styles.navButton,
-          currentPage >= totalPages && styles.navButtonDisabled,
-          pressed && currentPage < totalPages && { opacity: 0.7 },
-        ]}
-      >
-        <Text
-          style={[
-            styles.navButtonText,
-            currentPage >= totalPages && styles.navButtonTextDisabled,
+        <Pressable
+          onPress={() => onPageChange(Math.min(totalPages, currentPage + 1))}
+          disabled={currentPage === totalPages}
+          style={({ pressed }) => [
+            styles.navBtn,
+            { backgroundColor: colors.surfaceSubtle, borderColor: colors.border },
+            currentPage === totalPages && styles.disabled,
+            pressed && { opacity: 0.7 },
           ]}
         >
-          Next
-        </Text>
-        <FontAwesome5
-          name="chevron-right"
-          size={10}
-          color={currentPage >= totalPages ? DS.colors.inkMuted : DS.colors.ink}
-        />
-      </Pressable>
+          <FontAwesome5
+            name="chevron-right"
+            size={10}
+            color={currentPage === totalPages ? colors.inkMuted : colors.ink}
+          />
+        </Pressable>
+      </View>
     </View>
   );
 }
@@ -127,65 +123,57 @@ export function Pagination({
 const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 14,
-    gap: 8,
-    marginTop: 4,
-    marginBottom: 8,
+    justifyContent: 'space-between',
+    paddingVertical: 12,
+    marginTop: 10,
+    borderTopWidth: 1,
+    gap: 10,
   },
-  navButton: {
+  infoText: {
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  controlsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    backgroundColor: DS.colors.surface,
+    gap: 6,
+  },
+  navBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 9,
     borderWidth: 1,
-    borderColor: DS.colors.border,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  navButtonDisabled: {
-    opacity: 0.5,
-  },
-  navButtonText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: DS.colors.ink,
-  },
-  navButtonTextDisabled: {
-    color: DS.colors.inkMuted,
+  disabled: {
+    opacity: 0.45,
   },
   pagesList: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
   },
-  pageNumberBtn: {
+  pageBtn: {
     minWidth: 30,
     height: 30,
     paddingHorizontal: 6,
-    borderRadius: 8,
+    borderRadius: 9,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pageNumberBtnActive: {
-    backgroundColor: DS.colors.activeSurface,
-    borderWidth: 1,
-    borderColor: DS.colors.activeBorder,
-  },
-  pageNumberText: {
+  pageText: {
     fontSize: 12,
-    fontWeight: '500',
-    color: DS.colors.inkSecondary,
-  },
-  pageNumberTextActive: {
-    color: DS.colors.ink,
     fontWeight: '600',
   },
-  ellipsisText: {
+  pageTextActive: {
+    fontWeight: '700',
+  },
+  ellipsis: {
     fontSize: 12,
-    color: DS.colors.inkMuted,
     paddingHorizontal: 2,
   },
 });

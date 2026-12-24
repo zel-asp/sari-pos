@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
+import { useAppSettings } from '@/components/settings/app-settings-provider';
 import { DS } from '@/constants/design-system';
 
 export interface BadgeProps {
@@ -9,16 +10,18 @@ export interface BadgeProps {
 }
 
 export function Badge({ label, variant = 'default', size = 'md' }: BadgeProps) {
+  const { colors } = useAppSettings();
+
   const palette =
     variant === 'success'
-      ? { bg: DS.colors.primarySoft, text: DS.colors.primaryDark, dot: DS.colors.primary }
+      ? { bg: colors.successSoft, text: colors.success }
       : variant === 'warning'
-        ? { bg: DS.colors.warningSoft, text: DS.colors.warningDark, dot: DS.colors.warning }
+        ? { bg: colors.warningSoft, text: colors.warningDark }
         : variant === 'danger'
-          ? { bg: DS.colors.dangerSoft, text: DS.colors.danger, dot: DS.colors.danger }
+          ? { bg: colors.dangerSoft, text: colors.danger }
           : variant === 'info'
-            ? { bg: DS.colors.infoSoft, text: DS.colors.info, dot: DS.colors.info }
-            : { bg: DS.colors.surfaceSubtle, text: DS.colors.inkSecondary, dot: DS.colors.inkMuted };
+            ? { bg: colors.primarySoft, text: colors.primary }
+            : { bg: colors.surfaceSubtle, text: colors.inkSecondary };
 
   return (
     <View
@@ -28,7 +31,6 @@ export function Badge({ label, variant = 'default', size = 'md' }: BadgeProps) {
         { backgroundColor: palette.bg },
       ]}
     >
-      <View style={[styles.dot, { backgroundColor: palette.dot }]} />
       <Text style={[styles.label, size === 'sm' && styles.labelSm, { color: palette.text }]}>
         {label}
       </Text>
@@ -58,7 +60,6 @@ const styles = StyleSheet.create({
   badge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
     borderRadius: DS.radius.full,
     alignSelf: 'flex-start',
   },
@@ -69,11 +70,6 @@ const styles = StyleSheet.create({
   sizeMd: {
     paddingHorizontal: 10,
     paddingVertical: 4,
-  },
-  dot: {
-    width: 5,
-    height: 5,
-    borderRadius: 3,
   },
   label: {
     fontSize: 12,

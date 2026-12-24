@@ -1,17 +1,17 @@
 import React from 'react';
 import {
-  Pressable,
-  Text,
   ActivityIndicator,
+  Pressable,
   StyleSheet,
+  Text,
   View,
   type StyleProp,
-  type ViewStyle,
   type TextStyle,
+  type ViewStyle,
 } from 'react-native';
-import { DS } from '@/constants/design-system';
+import { useAppSettings } from '@/components/settings/app-settings-provider';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'warning' | 'outline';
+export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'warning' | 'outline' | 'dark';
 export type ButtonSize = 'sm' | 'md' | 'lg';
 
 export interface AppButtonProps {
@@ -39,21 +39,38 @@ export function AppButton({
   style,
   textStyle,
 }: AppButtonProps) {
+  const { colors } = useAppSettings();
   const isDisabled = disabled || loading;
 
-  const getVariantStyle = () => {
+  const getVariantStyle = (): ViewStyle => {
     switch (variant) {
       case 'secondary':
-        return styles.secondaryBtn;
+        return {
+          backgroundColor: colors.surfaceSubtle,
+          borderWidth: 1,
+          borderColor: colors.border,
+        };
       case 'danger':
-        return styles.dangerBtn;
+        return { backgroundColor: colors.danger };
       case 'warning':
-        return styles.warningBtn;
+        return {
+          backgroundColor: colors.warningSoft,
+          borderWidth: 1,
+          borderColor: '#FDE68A',
+        };
       case 'outline':
-        return styles.outlineBtn;
+        return {
+          backgroundColor: 'transparent',
+          borderWidth: 1,
+          borderColor: colors.borderStrong,
+        };
+      case 'dark':
+        return {
+          backgroundColor: colors.navy,
+        };
       case 'primary':
       default:
-        return styles.primaryBtn;
+        return { backgroundColor: colors.primary };
     }
   };
 
@@ -70,12 +87,10 @@ export function AppButton({
   };
 
   const getTextColor = () => {
-    if (variant === 'outline' || variant === 'secondary') return DS.colors.ink;
-    if (variant === 'warning') return DS.colors.warningDark;
+    if (variant === 'outline' || variant === 'secondary') return colors.ink;
+    if (variant === 'warning') return colors.warningDark;
     return '#FFFFFF';
   };
-
-  const getSpinnerColor = () => getTextColor();
 
   return (
     <Pressable
@@ -94,7 +109,7 @@ export function AppButton({
         <View style={styles.contentRow}>
           <ActivityIndicator
             size="small"
-            color={getSpinnerColor()}
+            color={getTextColor()}
             style={{ marginRight: 8 }}
           />
           <Text
@@ -111,7 +126,7 @@ export function AppButton({
         </View>
       ) : (
         <View style={styles.contentRow}>
-          {icon && <View style={styles.iconBox}>{icon}</View>}
+          {icon ? <View style={styles.iconBox}>{icon}</View> : null}
           <Text
             style={[
               styles.btnText,
@@ -131,10 +146,9 @@ export function AppButton({
 
 const styles = StyleSheet.create({
   baseBtn: {
-    borderRadius: 10,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    flexDirection: 'row',
   },
   contentRow: {
     flexDirection: 'row',
@@ -144,55 +158,34 @@ const styles = StyleSheet.create({
   iconBox: {
     marginRight: 8,
   },
-  primaryBtn: {
-    backgroundColor: DS.colors.primary,
-  },
-  secondaryBtn: {
-    backgroundColor: DS.colors.surfaceSubtle,
-  },
-  dangerBtn: {
-    backgroundColor: DS.colors.danger,
-  },
-  warningBtn: {
-    backgroundColor: DS.colors.warningSoft,
-  },
-  outlineBtn: {
-    backgroundColor: DS.colors.surface,
-    borderWidth: 1,
-    borderColor: DS.colors.border,
-  },
   sizeSm: {
-    paddingVertical: 7,
-    paddingHorizontal: 12,
-    borderRadius: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
   },
   sizeMd: {
-    paddingVertical: 11,
-    paddingHorizontal: 16,
-    borderRadius: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 18,
   },
   sizeLg: {
     paddingVertical: 14,
-    paddingHorizontal: 20,
-    borderRadius: 12,
+    paddingHorizontal: 22,
   },
   btnText: {
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '700',
     letterSpacing: -0.1,
   },
   textSm: {
     fontSize: 12,
-    fontWeight: '600',
   },
   textLg: {
     fontSize: 15,
-    fontWeight: '600',
   },
   disabledBtn: {
     opacity: 0.5,
   },
   pressedBtn: {
     opacity: 0.85,
+    transform: [{ scale: 0.985 }],
   },
 });

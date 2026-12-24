@@ -8,18 +8,20 @@ import {
   KeyboardAvoidingView,
   Platform,
   StyleSheet,
-  ActivityIndicator,
-  Modal,
   Image,
   Alert,
 } from 'react-native';
+import { AppModal } from '@/components/ui/app-modal';
 import { router, useLocalSearchParams, Stack } from 'expo-router';
 import { FontAwesome5, FontAwesome, Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useToast } from '@/components/ui/toast';
+import { useAppSettings } from '@/components/settings/app-settings-provider';
+import { type ThemeColors } from '@/constants/design-system';
 import { AppButton } from '@/components/ui/app-button';
 import { CornerRibbon } from '@/components/ui/corner-ribbon';
 import { FilterChips } from '@/components/ui/filter-chips';
+import { AnimatedProgressBar } from '@/components/ui/progress-bar';
 import { BarcodeScannerModal } from '@/components/camera/barcode-scanner-modal';
 import { ReceiptReviewModal } from '@/components/receipt/receipt-review-modal';
 import { ProductRepository } from '@/database/repositories/product-repository';
@@ -67,6 +69,9 @@ const COMMON_CATEGORIES = [
 ];
 
 export default function NewProductScreen() {
+  const { colors } = useAppSettings();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   const params = useLocalSearchParams<{ barcode?: string }>();
 
   const toast = useToast();
@@ -156,6 +161,10 @@ export default function NewProductScreen() {
 
   // Receipt Scanner states
   const [isScanningReceipt, setIsScanningReceipt] = useState(false);
+  const [scanProgress, setScanProgress] = useState(0);
+  const [scanStageText, setScanStageText] = useState('Preparing receipt photos...');
+  const [saveProgress, setSaveProgress] = useState(0);
+  const [saveStageText, setSaveStageText] = useState('Saving product...');
   const [receiptScanResult, setReceiptScanResult] = useState<ReceiptScanResult | null>(null);
   const [showReceiptReview, setShowReceiptReview] = useState(false);
   const [imageQueue, setImageQueue] = useState<QueuedImage[]>([]);
@@ -274,8 +283,14 @@ export default function NewProductScreen() {
       return;
     }
 
+    let progressTimer: ReturnType<typeof setInterval> | null = null;
     try {
       setIsScanningReceipt(true);
+      setScanProgress(12);
+      setScanStageText(
+        `Preparing ${imageQueue.length} receipt ${imageQueue.length === 1 ? 'photo' : 'photos'}...`,
+      );
+
       const preparedImages = await Promise.all(
         imageQueue.map(async (img) => {
           let b64 = img.base64;
@@ -289,7 +304,29 @@ export default function NewProductScreen() {
         })
       );
 
+      setScanProgress(34);
+      setScanStageText('Sending to Gemini AI OCR...');
+
+      let simulated = 34;
+      progressTimer = setInterval(() => {
+        simulated = Math.min(88, simulated + (simulated < 62 ? 6 : 3));
+        setScanProgress(simulated);
+        if (simulated >= 72) {
+          setScanStageText('Matching items against your inventory...');
+        } else if (simulated >= 52) {
+          setScanStageText('Extracting prices, quantities & categories...');
+        }
+      }, 450);
+
       const result = await parseReceiptsWithGemini(preparedImages);
+
+      if (progressTimer) {
+        clearInterval(progressTimer);
+        progressTimer = null;
+      }
+
+      setScanProgress(100);
+      setScanStageText('Done! Loading scanned items...');
 
       if (!result.items || result.items.length === 0) {
         toast.warning(
@@ -325,7 +362,9 @@ export default function NewProductScreen() {
         err instanceof Error ? err.message : 'Failed to parse receipts with AI.'
       );
     } finally {
+      if (progressTimer) clearInterval(progressTimer);
       setIsScanningReceipt(false);
+      setScanProgress(0);
     }
   };
 
@@ -404,6 +443,8 @@ export default function NewProductScreen() {
   const submitProduct = async () => {
     try {
       setIsSubmitting(true);
+      setSaveProgress(25);
+      setSaveStageText('Validating product details...');
       const selectedCategory = category === 'Other' ? (customCategory.trim() || 'General') : category;
       const costCentavos = pesosToCentavos(parseFloat(costPriceStr || '0'));
       const sellingCentavos = pesosToCentavos(parseFloat(sellingPriceStr || '0'));
@@ -412,6 +453,8 @@ export default function NewProductScreen() {
       const isRestock = matchedProduct !== null;
 
       if (matchedProduct) {
+        setSaveProgress(55);
+        setSaveStageText(`Updating "${matchedProduct.name}"...`);
         await ProductRepository.update(matchedProduct.id, {
           category: selectedCategory,
           cost_price: costCentavos,
@@ -421,6 +464,8 @@ export default function NewProductScreen() {
           ...(barcode.trim() ? { barcode: barcode.trim() } : {}),
         });
         if (stock >= 1) {
+          setSaveProgress(82);
+          setSaveStageText(`Recording +${stock} restock movement...`);
           await ProductRepository.adjustStock(matchedProduct.id, {
             quantityDelta: stock,
             reason:
@@ -432,6 +477,8 @@ export default function NewProductScreen() {
           });
         }
       } else {
+        setSaveProgress(65);
+        setSaveStageText(`Adding "${name.trim()}" to inventory...`);
         await ProductRepository.create({
           name: name.trim(),
           barcode: barcode.trim() || null,
@@ -443,6 +490,8 @@ export default function NewProductScreen() {
           minimum_stock: minStock,
         });
       }
+      setSaveProgress(100);
+      setSaveStageText('Saved!');
 
       ProductRepository.getAll({ status: 'active' })
         .then((list) => setExistingProducts(list))
@@ -537,7 +586,7 @@ export default function NewProductScreen() {
             <View style={styles.scannedBatchBanner}>
               <View style={styles.scannedBatchHeader}>
                 <View style={styles.scannedBatchBadge}>
-                  <FontAwesome5 name="receipt" size={12} color="#059669" />
+                  <FontAwesome5 name="receipt" size={12} color={colors.primary} />
                   <Text style={styles.scannedBatchBadgeText}>
                     SCANNED RECEIPT ({receiptScanResult.items.length} {receiptScanResult.items.length === 1 ? 'ITEM' : 'ITEMS'})
                   </Text>
@@ -597,7 +646,7 @@ export default function NewProductScreen() {
                     }}
                     style={({ pressed }) => [styles.nextItemButton, pressed && { opacity: 0.85 }]}
                   >
-                    <FontAwesome5 name="step-forward" size={11} color="#059669" />
+                    <FontAwesome5 name="step-forward" size={11} color={colors.primary} />
                     <Text style={styles.nextItemButtonText}>Next Item</Text>
                   </Pressable>
                 )}
@@ -609,7 +658,7 @@ export default function NewProductScreen() {
           <View style={styles.aiReceiptCard}>
             <View style={styles.aiReceiptHeader}>
               <View style={styles.aiIconBubble}>
-                <FontAwesome5 name="magic" size={14} color="#059669" />
+                <FontAwesome5 name="magic" size={14} color={colors.primary} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.aiReceiptTitle}>Scan Receipt</Text>
@@ -658,7 +707,7 @@ export default function NewProductScreen() {
                     onPress={handleTakeReceiptPhoto}
                     style={({ pressed }) => [styles.queueAddMoreBtn, pressed && { opacity: 0.8 }]}
                   >
-                    <FontAwesome5 name="camera" size={12} color="#059669" />
+                    <FontAwesome5 name="camera" size={12} color={colors.primary} />
                     <Text style={styles.queueAddMoreText}>+ Camera</Text>
                   </Pressable>
 
@@ -666,7 +715,7 @@ export default function NewProductScreen() {
                     onPress={handlePickReceiptFile}
                     style={({ pressed }) => [styles.queueAddMoreBtn, pressed && { opacity: 0.8 }]}
                   >
-                    <FontAwesome5 name="plus" size={12} color="#059669" />
+                    <FontAwesome5 name="plus" size={12} color={colors.primary} />
                     <Text style={styles.queueAddMoreText}>+ Photos</Text>
                   </Pressable>
 
@@ -695,8 +744,8 @@ export default function NewProductScreen() {
                   onPress={handlePickReceiptFile}
                   style={({ pressed }) => [styles.aiActionButton, styles.uploadButton, pressed && { opacity: 0.85 }]}
                 >
-                  <FontAwesome5 name="images" size={13} color="#059669" />
-                  <Text style={[styles.aiActionButtonText, { color: '#059669' }]}>Insert Photos</Text>
+                  <FontAwesome5 name="images" size={13} color={colors.primary} />
+                  <Text style={[styles.aiActionButtonText, { color: colors.primary }]}>Insert Photos</Text>
                 </Pressable>
               </View>
             )}
@@ -712,7 +761,7 @@ export default function NewProductScreen() {
                 (name.trim().length > 0 || matchedProduct) && { paddingLeft: 42 },
               ]}
             >
-              <FontAwesome5 name="box" size={13} color="#059669" />
+              <FontAwesome5 name="box" size={13} color={colors.primary} />
               <Text style={styles.label}>
                 Product Name <Text style={styles.required}>*</Text>
               </Text>
@@ -725,14 +774,14 @@ export default function NewProductScreen() {
                 setShowNameSuggestions(true);
               }}
               placeholder="Enter product name"
-              placeholderTextColor="#94a3b8"
+              placeholderTextColor={colors.inkMuted}
               style={[styles.input, matchedProduct ? styles.inputRestock : null]}
               autoFocus={!params.barcode}
             />
 
             {matchedProduct ? (
               <View style={styles.restockBannerRow}>
-                <FontAwesome5 name="sync-alt" size={11} color="#2563EB" style={{ marginRight: 7 }} />
+                <FontAwesome5 name="sync-alt" size={11} color={colors.primary} style={{ marginRight: 7 }} />
                 <Text style={styles.restockBannerText}>
                   In Inventory · Stock: {matchedProduct.stock_quantity} {matchedProduct.unit} →{' '}
                   {matchedProduct.stock_quantity + Math.max(0, parseFloat(stockStr || '0') || 0)} after restock
@@ -755,7 +804,7 @@ export default function NewProductScreen() {
                     style={({ pressed }) => [
                       styles.suggestionRow,
                       idx < nameSuggestions.length - 1 && styles.suggestionDivider,
-                      pressed && { backgroundColor: '#F3F4F6' },
+                      pressed && { backgroundColor: colors.surfaceSubtle },
                     ]}
                   >
                     <View style={{ flex: 1, marginRight: 8 }}>
@@ -779,7 +828,7 @@ export default function NewProductScreen() {
           <View style={styles.card}>
             <View style={styles.rowBetween}>
               <View style={styles.sectionHeader}>
-                <FontAwesome name="barcode" size={14} color="#059669" />
+                <FontAwesome name="barcode" size={14} color={colors.primary} />
                 <Text style={styles.label}>Barcode / Product Code</Text>
               </View>
               <Text style={styles.optional}>Optional</Text>
@@ -793,7 +842,7 @@ export default function NewProductScreen() {
                 }}
                 onBlur={() => checkBarcodeDuplicate(barcode)}
                 placeholder="e.g. 4800016644819"
-                placeholderTextColor="#94a3b8"
+                placeholderTextColor={colors.inkMuted}
                 keyboardType="number-pad"
                 style={[styles.input, styles.monoInput, styles.barcodeInput, barcodeError ? styles.inputError : null]}
               />
@@ -801,20 +850,20 @@ export default function NewProductScreen() {
                 onPress={() => setShowScanner(true)}
                 style={({ pressed }) => [styles.scanButton, pressed && { opacity: 0.85 }]}
               >
-                <FontAwesome5 name="camera" size={13} color="#111827" style={{ marginRight: 6 }} />
+                <FontAwesome5 name="camera" size={13} color={colors.ink} style={{ marginRight: 6 }} />
                 <Text style={styles.scanButtonText}>Scan</Text>
               </Pressable>
             </View>
             {barcodeError ? (
               <View style={styles.duplicateWarningRow}>
-                <FontAwesome5 name="exclamation-circle" size={12} color="#dc2626" style={{ marginRight: 6 }} />
+                <FontAwesome5 name="exclamation-circle" size={12} color={colors.danger} style={{ marginRight: 6 }} />
                 <Text style={styles.duplicateWarningText}>{barcodeError}</Text>
               </View>
             ) : null}
             {barcode && !barcodeError ? (
               <View style={styles.scannedNoticeRow}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-                  <FontAwesome5 name="check-circle" size={11} color="#059669" style={{ marginRight: 5 }} />
+                  <FontAwesome5 name="check-circle" size={11} color={colors.primary} style={{ marginRight: 5 }} />
                   <Text style={styles.scannedNoticeText} numberOfLines={1}>
                     Code ready: {barcode}
                   </Text>
@@ -829,7 +878,7 @@ export default function NewProductScreen() {
           {/* Card 3: Category */}
           <View style={styles.card}>
             <View style={styles.sectionHeader}>
-              <FontAwesome5 name="tag" size={13} color="#059669" />
+              <FontAwesome5 name="tag" size={13} color={colors.primary} />
               <Text style={styles.label}>Category</Text>
             </View>
             <FilterChips
@@ -848,7 +897,7 @@ export default function NewProductScreen() {
                 value={customCategory}
                 onChangeText={setCustomCategory}
                 placeholder="Enter custom category name"
-                placeholderTextColor="#94a3b8"
+                placeholderTextColor={colors.inkMuted}
                 style={[styles.input, { marginTop: 10 }]}
               />
             )}
@@ -857,7 +906,7 @@ export default function NewProductScreen() {
           {/* Card 4: Pricing */}
           <View style={styles.card}>
             <View style={styles.sectionHeader}>
-              <FontAwesome5 name="money-bill-wave" size={13} color="#059669" />
+              <FontAwesome5 name="money-bill-wave" size={13} color={colors.primary} />
               <Text style={styles.label}>Pricing (PHP ₱)</Text>
             </View>
 
@@ -870,7 +919,7 @@ export default function NewProductScreen() {
                   value={costPriceStr}
                   onChangeText={setCostPriceStr}
                   placeholder="0.00"
-                  placeholderTextColor="#94a3b8"
+                  placeholderTextColor={colors.inkMuted}
                   keyboardType="decimal-pad"
                   style={styles.input}
                 />
@@ -885,11 +934,11 @@ export default function NewProductScreen() {
                   value={sellingPriceStr}
                   onChangeText={setSellingPriceStr}
                   placeholder="0.00"
-                  placeholderTextColor="#94a3b8"
+                  placeholderTextColor={colors.inkMuted}
                   keyboardType="decimal-pad"
                   style={[styles.input, styles.sellingInput]}
                 />
-                <Text style={[styles.hint, { color: '#059669', fontWeight: '600' }]}>
+                <Text style={[styles.hint, { color: colors.primary, fontWeight: '600' }]}>
                   Customer price
                 </Text>
               </View>
@@ -899,7 +948,7 @@ export default function NewProductScreen() {
           {/* Card 5: Inventory Stock & Alerts */}
           <View style={styles.card}>
             <View style={styles.sectionHeader}>
-              <FontAwesome5 name="boxes" size={13} color="#059669" />
+              <FontAwesome5 name="boxes" size={13} color={colors.primary} />
               <Text style={styles.label}>
                 {matchedProduct ? 'Restock Quantity & Unit' : 'Initial Stock & Unit'}
               </Text>
@@ -914,7 +963,7 @@ export default function NewProductScreen() {
                   value={stockStr}
                   onChangeText={setStockStr}
                   placeholder="0"
-                  placeholderTextColor="#94a3b8"
+                  placeholderTextColor={colors.inkMuted}
                   keyboardType="numeric"
                   style={styles.input}
                 />
@@ -926,7 +975,7 @@ export default function NewProductScreen() {
                   value={minStockStr}
                   onChangeText={setMinStockStr}
                   placeholder="5"
-                  placeholderTextColor="#94a3b8"
+                  placeholderTextColor={colors.inkMuted}
                   keyboardType="numeric"
                   style={styles.input}
                 />
@@ -979,21 +1028,76 @@ export default function NewProductScreen() {
       />
 
       {/* AI Receipt Scanning Progress Modal */}
-      <Modal visible={isScanningReceipt} transparent animationType="fade">
+      <AppModal visible={isScanningReceipt} transparent animationType="fade">
         <View style={styles.scanningModalBackdrop}>
           <View style={styles.scanningModalBox}>
-            <View style={styles.scanningIconCircle}>
-              <ActivityIndicator size="large" color="#059669" />
+            <View style={[styles.scanningIconCircle, { backgroundColor: colors.primarySoft }]}>
+              <FontAwesome5 name="magic" size={22} color={colors.primary} />
             </View>
             <Text style={styles.scanningModalTitle}>
-              {imageQueue.length > 1 ? `AI Reading ${imageQueue.length} Photos...` : 'AI Reading Receipt...'}
+              {imageQueue.length > 1 ? `Reading ${imageQueue.length} Receipt Photos` : 'Scanning Receipt'}
             </Text>
-            <Text style={styles.scanningModalSub}>
-              Detecting item names, quantities, and wholesale costs with Gemini. Please wait a moment.
+            <Text style={[styles.scanningModalSub, { marginBottom: 18 }]}>
+              Extracting items, quantities, and wholesale costs with Gemini AI.
             </Text>
+            <AnimatedProgressBar
+              progress={scanProgress}
+              label={scanStageText}
+              height={12}
+              fillColor="#2563EB"
+              trackColor="#E2E8F0"
+            />
+            <View style={styles.stagePillsRow}>
+              {[
+                { label: 'Upload', active: scanProgress >= 10 },
+                { label: 'AI Read', active: scanProgress >= 34 },
+                { label: 'Match', active: scanProgress >= 72 },
+              ].map((step) => (
+                <View
+                  key={step.label}
+                  style={[
+                    styles.stagePill,
+                    step.active && { backgroundColor: colors.activeSurface, borderColor: colors.activeBorder },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.stagePillText,
+                      step.active && { color: colors.primaryDark, fontWeight: '700' },
+                    ]}
+                  >
+                    {step.label}
+                  </Text>
+                </View>
+              ))}
+            </View>
           </View>
         </View>
-      </Modal>
+      </AppModal>
+
+      {/* Saving / Restocking Product Progress Modal */}
+      <AppModal visible={isSubmitting} transparent animationType="fade">
+        <View style={styles.scanningModalBackdrop}>
+          <View style={styles.scanningModalBox}>
+            <View style={[styles.scanningIconCircle, { backgroundColor: colors.primarySoft }]}>
+              <FontAwesome5 name="boxes" size={22} color={colors.primary} />
+            </View>
+            <Text style={styles.scanningModalTitle}>
+              {matchedProduct ? 'Updating & Restocking' : 'Adding Product'}
+            </Text>
+            <Text style={[styles.scanningModalSub, { marginBottom: 18 }]}>
+              {name.trim() || 'Saving product details to your inventory...'}
+            </Text>
+            <AnimatedProgressBar
+              progress={saveProgress}
+              label={saveStageText}
+              height={12}
+              fillColor="#2563EB"
+              trackColor="#E2E8F0"
+            />
+          </View>
+        </View>
+      </AppModal>
 
       {/* AI Receipt Review Modal */}
       <ReceiptReviewModal
@@ -1026,7 +1130,7 @@ export default function NewProductScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#F8F9FA',
@@ -1046,8 +1150,8 @@ const styles = StyleSheet.create({
     padding: 16,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
-    backgroundColor: '#FFFFFF',
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
   },
   aiReceiptHeader: {
     flexDirection: 'row',
@@ -1059,18 +1163,18 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 9,
-    backgroundColor: '#ECFDF5',
+    backgroundColor: colors.successSoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
   aiReceiptTitle: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#111827',
+    color: colors.ink,
   },
   aiReceiptSub: {
     fontSize: 12,
-    color: '#6B7280',
+    color: colors.inkMuted,
     marginTop: 2,
     lineHeight: 16,
   },
@@ -1089,10 +1193,10 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   cameraButton: {
-    backgroundColor: '#059669',
+    backgroundColor: colors.primary,
   },
   uploadButton: {
-    backgroundColor: '#F3F4F6',
+    backgroundColor: colors.surfaceSubtle,
   },
   aiActionButtonText: {
     fontSize: 13,
@@ -1100,12 +1204,12 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   card: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderRadius: 14,
     padding: 16,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.border,
   },
   sectionHeader: {
     flexDirection: 'row',
@@ -1121,52 +1225,52 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#111827',
+    color: colors.ink,
   },
   required: {
-    color: '#DC2626',
+    color: colors.danger,
   },
   optional: {
     fontSize: 12,
-    color: '#9CA3AF',
+    color: colors.inkMuted,
     fontWeight: '500',
   },
   subLabel: {
     fontSize: 12,
     fontWeight: '500',
-    color: '#6B7280',
+    color: colors.inkMuted,
     marginBottom: 6,
   },
   hint: {
     fontSize: 11,
-    color: '#9CA3AF',
+    color: colors.inkMuted,
     marginTop: 4,
   },
   input: {
-    backgroundColor: '#F3F4F6',
+    backgroundColor: colors.surfaceSubtle,
     borderWidth: 1,
     borderColor: 'transparent',
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 14,
-    color: '#111827',
+    color: colors.ink,
     fontWeight: '500',
   },
   inputError: {
     borderColor: '#DC2626',
-    backgroundColor: '#FEF2F2',
+    backgroundColor: colors.dangerSoft,
   },
   inputRestock: {
-    borderColor: '#2563EB',
-    backgroundColor: '#EFF6FF',
+    borderColor: colors.primary,
+    backgroundColor: colors.primarySoft,
   },
   restockBannerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#EFF6FF',
+    backgroundColor: colors.primarySoft,
     borderWidth: 1,
-    borderColor: '#BFDBFE',
+    borderColor: colors.activeBorder,
     paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: 8,
@@ -1174,7 +1278,7 @@ const styles = StyleSheet.create({
   },
   restockBannerText: {
     fontSize: 12,
-    color: '#1D4ED8',
+    color: colors.primaryDark,
     fontWeight: '600',
     flex: 1,
   },
@@ -1182,8 +1286,8 @@ const styles = StyleSheet.create({
     marginTop: 8,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
-    backgroundColor: '#FFFFFF',
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
     overflow: 'hidden',
   },
   suggestionsHeader: {
@@ -1192,21 +1296,21 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 10,
     paddingVertical: 6,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: colors.bg,
     borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
+    borderBottomColor: colors.border,
   },
   suggestionsTitle: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#6B7280',
+    color: colors.inkMuted,
     textTransform: 'uppercase',
     letterSpacing: 0.4,
   },
   suggestionsHide: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#6B7280',
+    color: colors.inkMuted,
   },
   suggestionRow: {
     flexDirection: 'row',
@@ -1217,22 +1321,22 @@ const styles = StyleSheet.create({
   },
   suggestionDivider: {
     borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
+    borderBottomColor: colors.divider,
   },
   suggestionName: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#111827',
+    color: colors.ink,
   },
   suggestionMeta: {
     fontSize: 11,
-    color: '#6B7280',
+    color: colors.inkMuted,
     marginTop: 1,
   },
   suggestionPill: {
-    backgroundColor: '#EFF6FF',
+    backgroundColor: colors.primarySoft,
     borderWidth: 1,
-    borderColor: '#BFDBFE',
+    borderColor: colors.activeBorder,
     paddingHorizontal: 9,
     paddingVertical: 3,
     borderRadius: 999,
@@ -1240,12 +1344,12 @@ const styles = StyleSheet.create({
   suggestionPillText: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#2563EB',
+    color: colors.primary,
   },
   duplicateWarningRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FEF2F2',
+    backgroundColor: colors.dangerSoft,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 8,
@@ -1253,7 +1357,7 @@ const styles = StyleSheet.create({
   },
   duplicateWarningText: {
     fontSize: 12,
-    color: '#DC2626',
+    color: colors.danger,
     fontWeight: '500',
     flex: 1,
   },
@@ -1262,9 +1366,9 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   sellingInput: {
-    backgroundColor: '#ECFDF5',
-    borderColor: '#A7F3D0',
-    color: '#047857',
+    backgroundColor: colors.successSoft,
+    borderColor: colors.activeBorder,
+    color: colors.primaryDark,
     fontWeight: '600',
   },
   columns: {
@@ -1280,23 +1384,23 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   pill: {
-    backgroundColor: '#F3F4F6',
+    backgroundColor: colors.surfaceSubtle,
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 7,
   },
   pillSelected: {
-    backgroundColor: '#E5E7EB',
+    backgroundColor: colors.border,
     borderWidth: 1,
     borderColor: '#9CA3AF',
   },
   pillText: {
     fontSize: 12,
     fontWeight: '500',
-    color: '#6B7280',
+    color: colors.inkMuted,
   },
   pillTextSelected: {
-    color: '#111827',
+    color: colors.ink,
     fontWeight: '600',
   },
   pillIconRow: {
@@ -1306,7 +1410,7 @@ const styles = StyleSheet.create({
   },
   saveButton: {
     flexDirection: 'row',
-    backgroundColor: '#059669',
+    backgroundColor: colors.primary,
     borderRadius: 10,
     paddingVertical: 14,
     alignItems: 'center',
@@ -1333,15 +1437,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#E5E7EB',
+    backgroundColor: colors.border,
     borderWidth: 1,
-    borderColor: '#D1D5DB',
+    borderColor: colors.borderStrong,
     borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 11,
   },
   scanButtonText: {
-    color: '#111827',
+    color: colors.ink,
     fontSize: 13,
     fontWeight: '600',
   },
@@ -1349,34 +1453,34 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#ecfdf5',
+    backgroundColor: colors.successSoft,
     borderWidth: 1,
-    borderColor: '#a7f3d0',
+    borderColor: colors.activeBorder,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 10,
     marginTop: 8,
   },
   scannedNoticeText: {
-    color: '#065f46',
+    color: colors.success,
     fontSize: 12,
     fontWeight: '700',
   },
   clearBarcodeText: {
-    color: '#059669',
+    color: colors.primary,
     fontSize: 11,
     fontWeight: '700',
     textDecorationLine: 'underline',
   },
   scanningModalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.65)',
+    backgroundColor: colors.overlay,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
   },
   scanningModalBox: {
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.surface,
     borderRadius: 20,
     padding: 24,
     alignItems: 'center',
@@ -1394,23 +1498,43 @@ const styles = StyleSheet.create({
   scanningModalTitle: {
     fontSize: 17,
     fontWeight: '800',
-    color: '#0f172a',
+    color: colors.ink,
     marginBottom: 8,
     textAlign: 'center',
   },
   scanningModalSub: {
     fontSize: 13,
-    color: '#64748b',
+    color: colors.inkMuted,
     textAlign: 'center',
     lineHeight: 18,
   },
+  stagePillsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 16,
+    width: '100%',
+  },
+  stagePill: {
+    flex: 1,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceSubtle,
+    alignItems: 'center',
+  },
+  stagePillText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: colors.inkMuted,
+  },
   scannedBatchBanner: {
-    backgroundColor: '#ecfdf5',
+    backgroundColor: colors.successSoft,
     borderRadius: 16,
     padding: 14,
     marginBottom: 14,
     borderWidth: 1.5,
-    borderColor: '#a7f3d0',
+    borderColor: colors.activeBorder,
     shadowColor: '#059669',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
@@ -1427,7 +1551,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#d1fae5',
+    backgroundColor: colors.successSoft,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
@@ -1435,7 +1559,7 @@ const styles = StyleSheet.create({
   scannedBatchBadgeText: {
     fontSize: 11,
     fontWeight: '800',
-    color: '#065f46',
+    color: colors.success,
     letterSpacing: 0.4,
   },
   scannedBatchDiscardText: {
@@ -1446,7 +1570,7 @@ const styles = StyleSheet.create({
   },
   scannedBatchDescription: {
     fontSize: 13,
-    color: '#047857',
+    color: colors.primaryDark,
     fontWeight: '500',
     lineHeight: 18,
     marginBottom: 10,
@@ -1461,7 +1585,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: '#059669',
+    backgroundColor: colors.primary,
     borderRadius: 10,
     paddingVertical: 10,
     paddingHorizontal: 12,
@@ -1475,15 +1599,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: '#059669',
+    borderColor: colors.primary,
     borderRadius: 10,
     paddingVertical: 10,
     paddingHorizontal: 12,
   },
   nextItemButtonText: {
-    color: '#059669',
+    color: colors.primary,
     fontSize: 12,
     fontWeight: '700',
   },
@@ -1499,7 +1623,7 @@ const styles = StyleSheet.create({
   queueTitle: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#065f46',
+    color: colors.success,
   },
   clearQueueText: {
     fontSize: 11,
@@ -1518,7 +1642,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     position: 'relative',
     borderWidth: 1,
-    borderColor: '#cbd5e1',
+    borderColor: colors.borderStrong,
     overflow: 'hidden',
   },
   queueThumbnailImage: {
@@ -1530,7 +1654,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 3,
     left: 3,
-    backgroundColor: 'rgba(0,0,0,0.65)',
+    backgroundColor: colors.overlay,
     paddingHorizontal: 5,
     paddingVertical: 1,
     borderRadius: 4,
@@ -1544,7 +1668,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 2,
     right: 2,
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.surface,
     borderRadius: 10,
   },
   queueActionsRow: {
@@ -1560,14 +1684,14 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 10,
     borderRadius: 8,
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: '#059669',
+    borderColor: colors.primary,
   },
   queueAddMoreText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#059669',
+    color: colors.primary,
   },
   queueExtractBtn: {
     flex: 1,
@@ -1575,7 +1699,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: '#059669',
+    backgroundColor: colors.primary,
     borderRadius: 8,
     paddingVertical: 9,
     paddingHorizontal: 12,

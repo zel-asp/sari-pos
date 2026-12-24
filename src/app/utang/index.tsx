@@ -19,7 +19,8 @@ import { AppLayout } from '@/components/navigation/app-layout';
 import { Pagination } from '@/components/ui/pagination';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useOffline } from '@/components/offline/offline-provider';
-import { DS } from '@/constants/design-system';
+import { useAppSettings } from '@/components/settings/app-settings-provider';
+import { DS, type ThemeColors } from '@/constants/design-system';
 import { formatPHP } from '@/utils/currency';
 import { type Customer } from '@/types/database';
 
@@ -27,6 +28,8 @@ const PAGE_SIZE = 15;
 
 export default function UtangListScreen() {
   const { syncVersion } = useOffline();
+  const { colors } = useAppSettings();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [loading, setLoading] = useState(true);
   const [filtering, setFiltering] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -143,15 +146,20 @@ export default function UtangListScreen() {
           </Pressable>
         }
       >
-        <View style={styles.root}>
+        <View style={[styles.root, { backgroundColor: colors.bg }]}>
           {/* Compact Search & Filter Bar */}
-          <View style={styles.filterHeader}>
+          <View
+            style={[
+              styles.filterHeader,
+              { backgroundColor: colors.surface, borderBottomColor: colors.border },
+            ]}
+          >
             <View style={styles.filterInner}>
-              <View style={styles.searchBar}>
+              <View style={[styles.searchBar, { backgroundColor: colors.surfaceSubtle }]}>
                 <FontAwesome5
                   name="search"
                   size={13}
-                  color={DS.colors.inkMuted}
+                  color={colors.inkMuted}
                   style={{ marginRight: 8 }}
                 />
                 <TextInput
@@ -161,7 +169,7 @@ export default function UtangListScreen() {
                     setPage(1);
                   }}
                   placeholder="Search customer..."
-                  placeholderTextColor={DS.colors.inkMuted}
+                  placeholderTextColor={colors.inkMuted}
                   style={styles.searchInput}
                 />
                 {searchQuery.length > 0 && (
@@ -172,7 +180,7 @@ export default function UtangListScreen() {
                     }}
                     hitSlop={8}
                   >
-                    <FontAwesome5 name="times-circle" size={14} color={DS.colors.inkMuted} />
+                    <FontAwesome5 name="times-circle" size={14} color={colors.inkMuted} />
                   </Pressable>
                 )}
               </View>
@@ -202,7 +210,8 @@ export default function UtangListScreen() {
               <RefreshControl
                 refreshing={refreshing}
                 onRefresh={() => loadCustomers('refresh')}
-                colors={[DS.colors.primary]}
+                colors={[colors.primary]}
+                tintColor={colors.primary}
               />
             }
           >
@@ -215,7 +224,7 @@ export default function UtangListScreen() {
                     <Text
                       style={[
                         styles.summaryAmount,
-                        totalOutstanding > 0 && { color: DS.colors.danger },
+                        totalOutstanding > 0 && { color: colors.danger },
                       ]}
                     >
                       {formatPHP(totalOutstanding)}
@@ -235,7 +244,7 @@ export default function UtangListScreen() {
                 <View style={styles.listCard}>
                   {filtering && !loading ? (
                     <View style={styles.filteringBanner}>
-                      <ActivityIndicator size="small" color={DS.colors.inkSecondary} />
+                      <ActivityIndicator size="small" color={colors.inkSecondary} />
                       <Text style={styles.filteringText}>Filtering customers...</Text>
                     </View>
                   ) : null}
@@ -291,6 +300,8 @@ export default function UtangListScreen() {
                         );
                       }
 
+                      const itemNumber = (page - 1) * PAGE_SIZE + idx + 1;
+
                       return (
                         <Pressable
                           key={customer.id}
@@ -303,9 +314,13 @@ export default function UtangListScreen() {
                           style={({ pressed }) => [
                             styles.customerRow,
                             !isLast && styles.rowBorder,
-                            pressed && { backgroundColor: DS.colors.bg },
+                            pressed && { backgroundColor: colors.surfaceSubtle },
                           ]}
                         >
+                          <View style={styles.numberBadge}>
+                            <Text style={styles.numberText}>{itemNumber}</Text>
+                          </View>
+
                           <View style={styles.avatar}>
                             <Text style={styles.avatarText}>
                               {getInitial(customer.name)}
@@ -334,7 +349,7 @@ export default function UtangListScreen() {
                             <FontAwesome5
                               name="chevron-right"
                               size={10}
-                              color={DS.colors.inkMuted}
+                              color={colors.inkMuted}
                             />
                           </View>
                         </Pressable>
@@ -358,222 +373,223 @@ export default function UtangListScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: DS.colors.bg,
-  },
-  headerAddBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: DS.colors.primary,
-    paddingHorizontal: 12,
-    height: 34,
-    borderRadius: 8,
-  },
-  headerAddText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  filterHeader: {
-    backgroundColor: DS.colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: DS.colors.border,
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 10,
-  },
-  filterInner: {
-    width: '100%',
-    maxWidth: DS.layout.maxWidth,
-    alignSelf: 'center',
-  },
-  searchBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: DS.colors.surfaceSubtle,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    height: 40,
-    marginBottom: 10,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 14,
-    color: DS.colors.ink,
-    paddingVertical: 0,
-  },
-  tabRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  tabBtn: {
-    paddingVertical: 6,
-    paddingHorizontal: 14,
-    borderRadius: DS.radius.full,
-    backgroundColor: DS.colors.surfaceSubtle,
-  },
-  tabBtnActive: {
-    backgroundColor: DS.colors.activeSurface,
-    borderWidth: 1,
-    borderColor: '#9CA3AF',
-  },
-  tabBtnText: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: DS.colors.inkSecondary,
-  },
-  tabBtnTextActive: {
-    color: DS.colors.ink,
-    fontWeight: '600',
-  },
-  filteringBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: DS.colors.divider,
-  },
-  filteringText: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: DS.colors.inkSecondary,
-  },
-  container: {
-    flex: 1,
-  },
-  content: {
-    padding: 16,
-    paddingBottom: 48,
-  },
-  inner: {
-    width: '100%',
-    maxWidth: DS.layout.maxWidth,
-    alignSelf: 'center',
-  },
-  summaryCard: {
-    ...DS.card,
-    padding: 18,
-    marginBottom: 14,
-  },
-  summaryTopRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 6,
-  },
-  summaryLabel: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: DS.colors.inkSecondary,
-    marginBottom: 4,
-  },
-  summaryAmount: {
-    fontSize: 26,
-    fontWeight: '700',
-    color: DS.colors.ink,
-    letterSpacing: -0.5,
-  },
-  unpaidPill: {
-    backgroundColor: DS.colors.surfaceSubtle,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: DS.radius.full,
-  },
-  unpaidPillText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: DS.colors.inkSecondary,
-  },
-  summarySub: {
-    fontSize: 12,
-    color: DS.colors.inkMuted,
-    fontWeight: '500',
-  },
-  listCard: {
-    ...DS.card,
-    overflow: 'hidden',
-  },
-  customerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 13,
-    paddingHorizontal: 14,
-  },
-  rowBorder: {
-    borderBottomWidth: 1,
-    borderBottomColor: DS.colors.divider,
-  },
-  avatar: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: DS.colors.surfaceSubtle,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  avatarText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#374151',
-  },
-  customerInfo: {
-    flex: 1,
-    marginRight: 10,
-  },
-  customerName: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: DS.colors.ink,
-    marginBottom: 2,
-  },
-  customerSub: {
-    fontSize: 12,
-    color: DS.colors.inkMuted,
-  },
-  customerRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  balanceAmount: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: DS.colors.danger,
-  },
-  paidPill: {
-    backgroundColor: DS.colors.primarySoft,
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-    borderRadius: DS.radius.full,
-  },
-  paidPillText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: DS.colors.primaryDark,
-  },
-  emptyCard: {
-    ...DS.card,
-    padding: 28,
-    alignItems: 'center',
-    marginTop: 8,
-  },
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: DS.colors.ink,
-    marginBottom: 6,
-  },
-  emptySubtitle: {
-    fontSize: 13,
-    color: DS.colors.inkSecondary,
-    textAlign: 'center',
-    lineHeight: 19,
-    marginBottom: 18,
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    root: {
+      flex: 1,
+      backgroundColor: colors.bg,
+    },
+    headerAddBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      backgroundColor: colors.primary,
+      paddingHorizontal: 12,
+      height: 34,
+      borderRadius: 10,
+    },
+    headerAddText: {
+      color: '#FFFFFF',
+      fontSize: 13,
+      fontWeight: '700',
+    },
+    filterHeader: {
+      backgroundColor: colors.surface,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+      paddingHorizontal: 16,
+      paddingTop: 12,
+      paddingBottom: 10,
+    },
+    filterInner: {
+      width: '100%',
+      maxWidth: DS.layout.maxWidth,
+      alignSelf: 'center',
+    },
+    searchBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.surfaceSubtle,
+      borderRadius: 12,
+      paddingHorizontal: 12,
+      height: 40,
+      marginBottom: 10,
+    },
+    searchInput: {
+      flex: 1,
+      fontSize: 14,
+      color: colors.ink,
+      paddingVertical: 0,
+    },
+    filteringBanner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+      paddingVertical: 10,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.divider,
+    },
+    filteringText: {
+      fontSize: 12,
+      fontWeight: '500',
+      color: colors.inkSecondary,
+    },
+    container: {
+      flex: 1,
+    },
+    content: {
+      padding: 16,
+      paddingBottom: 48,
+    },
+    inner: {
+      width: '100%',
+      maxWidth: DS.layout.maxWidth,
+      alignSelf: 'center',
+    },
+    summaryCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 18,
+      marginBottom: 14,
+    },
+    summaryTopRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'flex-start',
+      marginBottom: 6,
+    },
+    summaryLabel: {
+      fontSize: 12,
+      fontWeight: '500',
+      color: colors.inkSecondary,
+      marginBottom: 4,
+    },
+    summaryAmount: {
+      fontSize: 26,
+      fontWeight: '800',
+      color: colors.ink,
+      letterSpacing: -0.5,
+    },
+    unpaidPill: {
+      backgroundColor: colors.surfaceSubtle,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: DS.radius.full,
+    },
+    unpaidPillText: {
+      fontSize: 12,
+      fontWeight: '600',
+      color: colors.inkSecondary,
+    },
+    summarySub: {
+      fontSize: 12,
+      color: colors.inkMuted,
+      fontWeight: '500',
+    },
+    listCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: colors.border,
+      overflow: 'hidden',
+    },
+    customerRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingVertical: 13,
+      paddingHorizontal: 14,
+    },
+    rowBorder: {
+      borderBottomWidth: 1,
+      borderBottomColor: colors.divider,
+    },
+    numberBadge: {
+      minWidth: 24,
+      height: 24,
+      borderRadius: 7,
+      paddingHorizontal: 5,
+      backgroundColor: colors.surfaceSubtle,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginRight: 9,
+    },
+    numberText: {
+      fontSize: 11,
+      fontWeight: '700',
+      color: colors.inkSecondary,
+    },
+    avatar: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      backgroundColor: colors.primarySoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginRight: 11,
+    },
+    avatarText: {
+      fontSize: 14,
+      fontWeight: '700',
+      color: colors.primary,
+    },
+    customerInfo: {
+      flex: 1,
+      marginRight: 10,
+    },
+    customerName: {
+      fontSize: 15,
+      fontWeight: '600',
+      color: colors.ink,
+      marginBottom: 2,
+    },
+    customerSub: {
+      fontSize: 12,
+      color: colors.inkMuted,
+    },
+    customerRight: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+    balanceAmount: {
+      fontSize: 15,
+      fontWeight: '700',
+      color: colors.danger,
+    },
+    paidPill: {
+      backgroundColor: colors.successSoft,
+      paddingHorizontal: 9,
+      paddingVertical: 3,
+      borderRadius: DS.radius.full,
+    },
+    paidPillText: {
+      fontSize: 11,
+      fontWeight: '700',
+      color: colors.success,
+    },
+    emptyCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 28,
+      alignItems: 'center',
+      marginTop: 8,
+    },
+    emptyTitle: {
+      fontSize: 16,
+      fontWeight: '600',
+      color: colors.ink,
+      marginBottom: 6,
+    },
+    emptySubtitle: {
+      fontSize: 13,
+      color: colors.inkSecondary,
+      textAlign: 'center',
+      lineHeight: 19,
+      marginBottom: 18,
+    },
+  });

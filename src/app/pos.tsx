@@ -6,11 +6,12 @@ import {
   ScrollView,
   Pressable,
   TextInput,
-  Modal,
+  Platform,
   StyleSheet,
   FlatList,
   useWindowDimensions,
 } from 'react-native';
+import { AppModal } from '@/components/ui/app-modal';
 import { Stack } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FontAwesome5, FontAwesome } from '@expo/vector-icons';
@@ -22,7 +23,8 @@ import { BarcodeScannerModal } from '@/components/camera/barcode-scanner-modal';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Pagination } from '@/components/ui/pagination';
 import { useOffline } from '@/components/offline/offline-provider';
-import { DS } from '@/constants/design-system';
+import { useAppSettings } from '@/components/settings/app-settings-provider';
+import { DS, type ThemeColors } from '@/constants/design-system';
 import { ProductRepository } from '@/database/repositories/product-repository';
 import { SaleRepository, type CreateSaleResult } from '@/database/repositories/sale-repository';
 import { supabase } from '@/lib/supabase';
@@ -39,8 +41,12 @@ interface CartItem {
 export default function PosSaleScreen() {
   const toast = useToast();
   const { syncVersion } = useOffline();
+  const { colors } = useAppSettings();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const { width } = useWindowDimensions();
   const isLargeScreen = width >= 768;
+  const cardCols = isLargeScreen ? 3 : 2;
+  const [viewMode, setViewMode] = useState<'list' | 'cards'>('list');
 
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
@@ -433,7 +439,7 @@ export default function PosSaleScreen() {
               style={styles.sheetCloseBtn}
               hitSlop={8}
             >
-              <FontAwesome name="times" size={16} color={DS.colors.inkSecondary} />
+              <FontAwesome name="times" size={16} color={colors.inkSecondary} />
             </Pressable>
           )}
         </View>
@@ -446,7 +452,7 @@ export default function PosSaleScreen() {
       >
         {cart.length === 0 ? (
           <View style={styles.cartEmpty}>
-            <FontAwesome5 name="shopping-bag" size={22} color={DS.colors.inkMuted} />
+            <FontAwesome5 name="shopping-bag" size={22} color={colors.inkMuted} />
             <Text style={styles.cartEmptyTitle}>No items yet</Text>
             <Text style={styles.cartEmptySub}>Tap a product to add it to this sale.</Text>
           </View>
@@ -474,7 +480,7 @@ export default function PosSaleScreen() {
                   style={styles.stepperBtn}
                   hitSlop={6}
                 >
-                  <FontAwesome5 name="minus" size={9} color={DS.colors.ink} />
+                  <FontAwesome5 name="minus" size={9} color={colors.primary} />
                 </Pressable>
                 <TextInput
                   value={qtyDrafts[item.product.id] ?? String(item.quantity)}
@@ -490,13 +496,13 @@ export default function PosSaleScreen() {
                 <Pressable
                   onPress={() => handleUpdateQuantity(item.product.id, 1)}
                   style={[
-                    styles.stepperBtn,
+                    styles.stepperBtnPlus,
                     item.quantity >= item.product.stock_quantity && { opacity: 0.4 },
                   ]}
                   disabled={item.quantity >= item.product.stock_quantity}
                   hitSlop={6}
                 >
-                  <FontAwesome5 name="plus" size={9} color={DS.colors.ink} />
+                  <FontAwesome5 name="plus" size={9} color={colors.primary} />
                 </Pressable>
               </View>
 
@@ -505,7 +511,7 @@ export default function PosSaleScreen() {
                 style={styles.removeBtn}
                 hitSlop={8}
               >
-                <FontAwesome name="times" size={12} color={DS.colors.inkMuted} />
+                <FontAwesome name="times" size={12} color={colors.inkMuted} />
               </Pressable>
             </View>
           ))
@@ -524,7 +530,7 @@ export default function PosSaleScreen() {
             value={tenderedInput}
             onChangeText={setTenderedInput}
             placeholder="0.00"
-            placeholderTextColor={DS.colors.inkMuted}
+            placeholderTextColor={colors.inkMuted}
             keyboardType="numeric"
             style={styles.tenderInput}
           />
@@ -555,8 +561,8 @@ export default function PosSaleScreen() {
             style={[
               styles.changeValue,
               tenderedCentavos >= totalAmountCentavos && totalAmountCentavos > 0
-                ? { color: DS.colors.primaryDark }
-                : { color: DS.colors.inkMuted },
+                ? { color: colors.primary }
+                : { color: colors.inkMuted },
             ]}
           >
             {formatPHP(changeCentavos)}
@@ -590,7 +596,7 @@ export default function PosSaleScreen() {
                   <FontAwesome5
                     name="search"
                     size={13}
-                    color={DS.colors.inkMuted}
+                    color={colors.inkMuted}
                     style={{ marginRight: 8 }}
                   />
                   <TextInput
@@ -598,7 +604,7 @@ export default function PosSaleScreen() {
                     onChangeText={handleSearchChange}
                     onSubmitEditing={() => handleScanOrEnterProduct(searchQuery)}
                     placeholder="Search or scan barcode..."
-                    placeholderTextColor={DS.colors.inkMuted}
+                    placeholderTextColor={colors.inkMuted}
                     style={styles.searchInput}
                     returnKeyType="done"
                     autoCapitalize="none"
@@ -612,9 +618,40 @@ export default function PosSaleScreen() {
                       }}
                       hitSlop={8}
                     >
-                      <FontAwesome5 name="times-circle" size={14} color={DS.colors.inkMuted} />
+                      <FontAwesome5 name="times-circle" size={14} color={colors.inkMuted} />
                     </Pressable>
                   )}
+                </View>
+
+                <View style={styles.viewToggle}>
+                  <Pressable
+                    onPress={() => setViewMode('list')}
+                    style={[
+                      styles.viewToggleBtn,
+                      viewMode === 'list' && styles.viewToggleBtnActive,
+                    ]}
+                    accessibilityLabel="List view"
+                  >
+                    <FontAwesome5
+                      name="list"
+                      size={12}
+                      color={viewMode === 'list' ? '#FFFFFF' : colors.inkSecondary}
+                    />
+                  </Pressable>
+                  <Pressable
+                    onPress={() => setViewMode('cards')}
+                    style={[
+                      styles.viewToggleBtn,
+                      viewMode === 'cards' && styles.viewToggleBtnActive,
+                    ]}
+                    accessibilityLabel="Cards view"
+                  >
+                    <FontAwesome5
+                      name="th-large"
+                      size={12}
+                      color={viewMode === 'cards' ? '#FFFFFF' : colors.inkSecondary}
+                    />
+                  </Pressable>
                 </View>
 
                 <Pressable
@@ -622,7 +659,7 @@ export default function PosSaleScreen() {
                   style={({ pressed }) => [styles.scanIconBtn, pressed && { opacity: 0.8 }]}
                   accessibilityLabel="Scan barcode"
                 >
-                  <FontAwesome5 name="barcode" size={16} color={DS.colors.ink} />
+                  <FontAwesome5 name="barcode" size={16} color={colors.primary} />
                 </Pressable>
               </View>
 
@@ -643,17 +680,17 @@ export default function PosSaleScreen() {
               />
             </View>
 
-            {/* Product List */}
+            {/* Product List / Cards */}
             {loading || filtering ? (
               <View style={styles.listPad}>
                 {filtering && !loading ? (
                   <View style={styles.filteringBanner}>
-                    <ActivityIndicator size="small" color={DS.colors.inkSecondary} />
+                    <ActivityIndicator size="small" color={colors.inkSecondary} />
                     <Text style={styles.filteringText}>Filtering products...</Text>
                   </View>
                 ) : null}
                 {[1, 2, 3, 4, 5].map((i) => (
-                  <Skeleton key={i} height={60} borderRadius={12} style={{ marginBottom: 8 }} />
+                  <Skeleton key={i} height={60} borderRadius={14} style={{ marginBottom: 8 }} />
                 ))}
               </View>
             ) : filteredProducts.length === 0 ? (
@@ -663,11 +700,19 @@ export default function PosSaleScreen() {
               </View>
             ) : (
               <FlatList
+                key={`pos-${viewMode}-${cardCols}`}
                 data={paginatedProducts}
+                numColumns={viewMode === 'cards' ? cardCols : 1}
                 keyExtractor={(item) => item.id.toString()}
+                initialNumToRender={12}
+                maxToRenderPerBatch={10}
+                windowSize={7}
+                removeClippedSubviews={Platform.OS !== 'web'}
+                keyboardShouldPersistTaps="handled"
+                columnWrapperStyle={viewMode === 'cards' ? styles.cardRowWrap : undefined}
                 contentContainerStyle={[
                   styles.productList,
-                  !isLargeScreen && cart.length > 0 && { paddingBottom: 96 },
+                  !isLargeScreen && cart.length > 0 && { paddingBottom: 100 },
                 ]}
                 showsVerticalScrollIndicator={false}
                 ListFooterComponent={
@@ -678,18 +723,135 @@ export default function PosSaleScreen() {
                     onPageChange={setPage}
                   />
                 }
-                renderItem={({ item }) => {
+                renderItem={({ item, index }) => {
+                  const itemNumber = (page - 1) * PAGE_SIZE + index + 1;
                   const inCart = cart.find((c) => c.product.id === item.id);
                   const isOut = item.stock_quantity <= 0;
                   const isLow = !isOut && item.stock_quantity <= item.minimum_stock;
+
+                  const renderStepper = (fullWidth = false) => (
+                    <View
+                      style={[
+                        styles.inlineStepper,
+                        fullWidth && { width: '100%', justifyContent: 'space-between' },
+                      ]}
+                    >
+                      <Pressable
+                        onPress={() => handleUpdateQuantity(item.id, -1)}
+                        style={({ pressed }) => [
+                          styles.inlineStepperBtn,
+                          pressed && { opacity: 0.7 },
+                        ]}
+                        hitSlop={6}
+                        accessibilityLabel={`Decrease quantity of ${item.name}`}
+                      >
+                        <FontAwesome5 name="minus" size={10} color={colors.primary} />
+                      </Pressable>
+
+                      <TextInput
+                        value={qtyDrafts[item.id] ?? String(inCart?.quantity ?? 0)}
+                        onChangeText={(text) => handleQuantityInputChange(item, text)}
+                        onBlur={() => handleQuantityInputBlur(item)}
+                        onSubmitEditing={() => handleQuantityInputBlur(item)}
+                        keyboardType="number-pad"
+                        selectTextOnFocus
+                        maxLength={5}
+                        style={styles.inlineStepperInput}
+                        accessibilityLabel={`Quantity for ${item.name}`}
+                      />
+
+                      <Pressable
+                        onPress={() => handleAddToCart(item)}
+                        disabled={(inCart?.quantity ?? 0) >= item.stock_quantity}
+                        style={({ pressed }) => [
+                          styles.inlineStepperBtnPlus,
+                          (inCart?.quantity ?? 0) >= item.stock_quantity && { opacity: 0.4 },
+                          pressed && { opacity: 0.7 },
+                        ]}
+                        hitSlop={6}
+                        accessibilityLabel={`Increase quantity of ${item.name}`}
+                      >
+                        <FontAwesome5 name="plus" size={10} color={colors.primary} />
+                      </Pressable>
+                    </View>
+                  );
+
+                  const renderAddPill = (fullWidth = false) => (
+                    <Pressable
+                      onPress={() => handleAddToCart(item)}
+                      disabled={isOut}
+                      style={({ pressed }) => [
+                        styles.addPill,
+                        fullWidth && { width: '100%' },
+                        isOut && { opacity: 0.4 },
+                        pressed && { opacity: 0.8 },
+                      ]}
+                      hitSlop={6}
+                      accessibilityLabel={`Add ${item.name}`}
+                    >
+                      <Text style={styles.addPillText}>{isOut ? 'Out' : '+Add'}</Text>
+                    </Pressable>
+                  );
+
+                  if (viewMode === 'cards') {
+                    return (
+                      <View
+                        style={[
+                          styles.gridCard,
+                          cardCols === 3 ? styles.gridCardThird : styles.gridCardHalf,
+                          inCart && { borderColor: colors.activeBorder },
+                          isOut && { opacity: 0.6 },
+                        ]}
+                      >
+                        <View style={styles.gridTopRow}>
+                          <View style={styles.numberBadge}>
+                            <Text style={styles.numberText}>{itemNumber}</Text>
+                          </View>
+                          <Text
+                            style={[
+                              styles.gridStockText,
+                              isOut && { color: colors.danger },
+                              isLow && { color: colors.warningDark },
+                            ]}
+                          >
+                            {isOut ? 'Out' : `${item.stock_quantity} left`}
+                          </Text>
+                        </View>
+
+                        <Pressable
+                          onPress={() => handleAddToCart(item)}
+                          disabled={isOut}
+                          style={{ flex: 1, marginBottom: 10 }}
+                        >
+                          <Text style={styles.gridProductName} numberOfLines={2}>
+                            {item.name}
+                          </Text>
+                          <Text style={styles.gridCategory} numberOfLines={1}>
+                            {item.category}
+                          </Text>
+                          <Text style={styles.gridPrice}>
+                            {formatPHP(item.selling_price)}
+                            <Text style={styles.gridUnit}> / {item.unit}</Text>
+                          </Text>
+                        </Pressable>
+
+                        {inCart ? renderStepper(true) : renderAddPill(true)}
+                      </View>
+                    );
+                  }
 
                   return (
                     <View
                       style={[
                         styles.productRow,
-                        isOut && { opacity: 0.5 },
+                        inCart && { borderColor: colors.activeBorder },
+                        isOut && { opacity: 0.55 },
                       ]}
                     >
+                      <View style={[styles.numberBadge, { marginRight: 11 }]}>
+                        <Text style={styles.numberText}>{itemNumber}</Text>
+                      </View>
+
                       <Pressable
                         onPress={() => handleAddToCart(item)}
                         disabled={isOut}
@@ -708,8 +870,8 @@ export default function PosSaleScreen() {
                           {` / ${item.unit} · `}
                           <Text
                             style={[
-                              isOut && { color: DS.colors.danger, fontWeight: '600' },
-                              isLow && { color: DS.colors.warningDark, fontWeight: '600' },
+                              isOut && { color: colors.danger, fontWeight: '600' },
+                              isLow && { color: colors.warningDark, fontWeight: '600' },
                             ]}
                           >
                             {isOut ? 'Out' : `${item.stock_quantity} left`}
@@ -717,91 +879,40 @@ export default function PosSaleScreen() {
                         </Text>
                       </Pressable>
 
-                      {inCart ? (
-                        <View style={styles.inlineStepper}>
-                          <Pressable
-                            onPress={() => handleUpdateQuantity(item.id, -1)}
-                            style={({ pressed }) => [
-                              styles.inlineStepperBtn,
-                              pressed && { opacity: 0.7 },
-                            ]}
-                            hitSlop={6}
-                            accessibilityLabel={`Decrease quantity of ${item.name}`}
-                          >
-                            <FontAwesome5 name="minus" size={10} color={DS.colors.ink} />
-                          </Pressable>
-
-                          <TextInput
-                            value={qtyDrafts[item.id] ?? String(inCart.quantity)}
-                            onChangeText={(text) => handleQuantityInputChange(item, text)}
-                            onBlur={() => handleQuantityInputBlur(item)}
-                            onSubmitEditing={() => handleQuantityInputBlur(item)}
-                            keyboardType="number-pad"
-                            selectTextOnFocus
-                            maxLength={5}
-                            style={styles.inlineStepperInput}
-                            accessibilityLabel={`Quantity for ${item.name}`}
-                          />
-
-                          <Pressable
-                            onPress={() => handleAddToCart(item)}
-                            disabled={inCart.quantity >= item.stock_quantity}
-                            style={({ pressed }) => [
-                              styles.inlineStepperBtn,
-                              inCart.quantity >= item.stock_quantity && { opacity: 0.4 },
-                              pressed && { opacity: 0.7 },
-                            ]}
-                            hitSlop={6}
-                            accessibilityLabel={`Increase quantity of ${item.name}`}
-                          >
-                            <FontAwesome5 name="plus" size={10} color={DS.colors.ink} />
-                          </Pressable>
-                        </View>
-                      ) : (
-                        <Pressable
-                          onPress={() => handleAddToCart(item)}
-                          disabled={isOut}
-                          style={({ pressed }) => [
-                            styles.addCircle,
-                            pressed && { opacity: 0.7 },
-                          ]}
-                          hitSlop={6}
-                          accessibilityLabel={`Add ${item.name}`}
-                        >
-                          <FontAwesome5
-                            name="plus"
-                            size={11}
-                            color={isOut ? DS.colors.inkMuted : DS.colors.ink}
-                          />
-                        </Pressable>
-                      )}
+                      {inCart ? renderStepper(false) : renderAddPill(false)}
                     </View>
                   );
                 }}
               />
             )}
 
-            {/* Mobile Docked Checkout Bar */}
+            {/* Mobile Floating Pill Checkout Bar */}
             {!isLargeScreen && cart.length > 0 && (
-              <SafeAreaView edges={['bottom']} style={styles.dockedBarSafe}>
+              <View style={styles.floatingBarWrap}>
                 <Pressable
                   onPress={() => setCheckoutSheetVisible(true)}
-                  style={({ pressed }) => [styles.dockedBar, pressed && { opacity: 0.92 }]}
+                  style={({ pressed }) => [
+                    styles.floatingCheckoutPill,
+                    pressed && { opacity: 0.92, transform: [{ scale: 0.985 }] },
+                  ]}
                 >
-                  <View>
-                    <Text style={styles.dockedCount}>
-                      {totalItemsCount} {totalItemsCount === 1 ? 'item' : 'items'}
-                    </Text>
-                    <Text style={styles.dockedTotal}>
+                  <View style={styles.floatingLeft}>
+                    <View style={styles.floatingBagIcon}>
+                      <FontAwesome5 name="shopping-bag" size={13} color="#FFFFFF" />
+                    </View>
+                    <Text style={styles.floatingTotalText}>
                       {formatPHP(totalAmountCentavos)}
                     </Text>
+                    <Text style={styles.floatingCountText}>
+                      {totalItemsCount} {totalItemsCount === 1 ? 'item' : 'items'}
+                    </Text>
                   </View>
-                  <View style={styles.dockedCta}>
-                    <Text style={styles.dockedCtaText}>Checkout</Text>
-                    <FontAwesome5 name="arrow-right" size={11} color="#FFFFFF" />
+                  <View style={styles.floatingCtaRow}>
+                    <Text style={styles.floatingCtaText}>Checkout</Text>
+                    <FontAwesome5 name="arrow-right" size={11} color={colors.primary} />
                   </View>
                 </Pressable>
-              </SafeAreaView>
+              </View>
             )}
           </View>
 
@@ -812,7 +923,7 @@ export default function PosSaleScreen() {
         </View>
 
         {/* Mobile Checkout Bottom Sheet */}
-        <Modal
+        <AppModal
           visible={checkoutSheetVisible}
           transparent
           animationType="slide"
@@ -828,7 +939,7 @@ export default function PosSaleScreen() {
               {renderCartBody(true)}
             </SafeAreaView>
           </View>
-        </Modal>
+        </AppModal>
 
         {/* Barcode Scanner Modal */}
         <BarcodeScannerModal
@@ -839,7 +950,7 @@ export default function PosSaleScreen() {
         />
 
         {/* Confirm Sale Modal */}
-        <Modal
+        <AppModal
           visible={confirmModalVisible}
           transparent
           animationType="fade"
@@ -856,7 +967,7 @@ export default function PosSaleScreen() {
                   disabled={submitting}
                   hitSlop={8}
                 >
-                  <FontAwesome name="times" size={16} color={DS.colors.inkMuted} />
+                  <FontAwesome name="times" size={16} color={colors.inkMuted} />
                 </Pressable>
               </View>
 
@@ -889,10 +1000,10 @@ export default function PosSaleScreen() {
                   <Text style={styles.summaryValue}>{formatPHP(tenderedCentavos)}</Text>
                 </View>
                 <View style={[styles.summaryLine, styles.summaryDivider]}>
-                  <Text style={[styles.summaryLabel, { color: DS.colors.primaryDark, fontWeight: '600' }]}>
+                  <Text style={[styles.summaryLabel, { color: colors.primary, fontWeight: '600' }]}>
                     Change
                   </Text>
-                  <Text style={[styles.summaryValue, { color: DS.colors.primaryDark, fontSize: 16 }]}>
+                  <Text style={[styles.summaryValue, { color: colors.primary, fontSize: 16 }]}>
                     {formatPHP(changeCentavos)}
                   </Text>
                 </View>
@@ -919,15 +1030,15 @@ export default function PosSaleScreen() {
               </View>
             </View>
           </View>
-        </Modal>
+        </AppModal>
 
         {/* Sale Completed Modal */}
         {completedSale && (
-          <Modal visible transparent animationType="fade">
+          <AppModal visible transparent animationType="fade">
             <View style={styles.modalOverlay}>
               <View style={styles.successCard}>
                 <View style={styles.successCircle}>
-                  <FontAwesome5 name="check" size={20} color={DS.colors.primary} />
+                  <FontAwesome5 name="check" size={20} color={colors.primary} />
                 </View>
                 <Text style={styles.successTitle}>Sale Completed</Text>
                 <Text style={styles.successSub}>{completedSale.receiptNumber}</Text>
@@ -946,10 +1057,10 @@ export default function PosSaleScreen() {
                     </Text>
                   </View>
                   <View style={[styles.summaryLine, styles.summaryDivider]}>
-                    <Text style={[styles.summaryLabel, { color: DS.colors.primaryDark, fontWeight: '600' }]}>
+                    <Text style={[styles.summaryLabel, { color: colors.primary, fontWeight: '600' }]}>
                       Change
                     </Text>
-                    <Text style={[styles.summaryValue, { color: DS.colors.primaryDark, fontSize: 16 }]}>
+                    <Text style={[styles.summaryValue, { color: colors.primary, fontSize: 16 }]}>
                       {formatPHP(completedSale.changeAmount)}
                     </Text>
                   </View>
@@ -964,595 +1075,691 @@ export default function PosSaleScreen() {
                 />
               </View>
             </View>
-          </Modal>
+          </AppModal>
         )}
       </AppLayout>
     </>
   );
 }
 
-const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: DS.colors.bg,
-  },
-  rootLarge: {
-    flexDirection: 'row',
-  },
-  catalogColumn: {
-    flex: 1,
-  },
-  topBar: {
-    backgroundColor: DS.colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: DS.colors.border,
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 10,
-  },
-  searchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 10,
-  },
-  searchBox: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: DS.colors.surfaceSubtle,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    height: 40,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 14,
-    color: DS.colors.ink,
-    paddingVertical: 0,
-  },
-  scanIconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
-    backgroundColor: DS.colors.activeSurface,
-    borderWidth: 1,
-    borderColor: DS.colors.activeBorder,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  filteringBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingBottom: 10,
-  },
-  filteringText: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: DS.colors.inkSecondary,
-  },
-  categoryScroll: {
-    gap: 6,
-  },
-  catPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: DS.radius.full,
-    backgroundColor: DS.colors.surfaceSubtle,
-  },
-  catPillActive: {
-    backgroundColor: DS.colors.activeSurface,
-    borderWidth: 1,
-    borderColor: '#9CA3AF',
-  },
-  catPillText: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: DS.colors.inkSecondary,
-  },
-  catPillTextActive: {
-    color: DS.colors.ink,
-    fontWeight: '600',
-  },
-  listPad: {
-    padding: 16,
-  },
-  productList: {
-    padding: 16,
-    paddingBottom: 24,
-  },
-  productRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: DS.colors.surface,
-    borderWidth: 1,
-    borderColor: DS.colors.border,
-    borderRadius: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    marginBottom: 8,
-  },
-  productInfoPressable: {
-    flex: 1,
-    marginRight: 12,
-  },
-  inlineStepper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: DS.colors.surfaceSubtle,
-    borderWidth: 1,
-    borderColor: DS.colors.border,
-    borderRadius: 10,
-    padding: 3,
-    gap: 2,
-  },
-  inlineStepperBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 7,
-    backgroundColor: DS.colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  inlineStepperInput: {
-    minWidth: 34,
-    maxWidth: 52,
-    height: 30,
-    paddingHorizontal: 4,
-    paddingVertical: 0,
-    textAlign: 'center',
-    fontSize: 13,
-    fontWeight: '700',
-    color: DS.colors.ink,
-  },
-  productName: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: DS.colors.ink,
-    marginBottom: 2,
-  },
-  productMeta: {
-    fontSize: 12,
-    color: DS.colors.inkMuted,
-  },
-  productPrice: {
-    color: DS.colors.inkSecondary,
-    fontWeight: '600',
-  },
-  addCircle: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: DS.colors.surfaceSubtle,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  inCartPill: {
-    backgroundColor: DS.colors.primary,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: DS.radius.full,
-    minWidth: 34,
-    alignItems: 'center',
-  },
-  inCartText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#FFFFFF',
-  },
-  emptyCatalog: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 32,
-  },
-  emptyTitle: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: DS.colors.ink,
-    marginBottom: 4,
-  },
-  emptySub: {
-    fontSize: 13,
-    color: DS.colors.inkMuted,
-  },
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    root: {
+      flex: 1,
+      backgroundColor: colors.bg,
+    },
+    rootLarge: {
+      flexDirection: 'row',
+    },
+    catalogColumn: {
+      flex: 1,
+    },
+    topBar: {
+      backgroundColor: colors.surface,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+      paddingHorizontal: 16,
+      paddingTop: 12,
+      paddingBottom: 10,
+    },
+    searchRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      marginBottom: 10,
+    },
+    searchBox: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.surfaceSubtle,
+      borderRadius: 12,
+      paddingHorizontal: 12,
+      height: 40,
+    },
+    searchInput: {
+      flex: 1,
+      fontSize: 14,
+      color: colors.ink,
+      paddingVertical: 0,
+    },
+    viewToggle: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.surfaceSubtle,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 10,
+      padding: 3,
+      gap: 2,
+      height: 40,
+    },
+    viewToggleBtn: {
+      width: 30,
+      height: 32,
+      borderRadius: 7,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    viewToggleBtnActive: {
+      backgroundColor: colors.primary,
+    },
+    scanIconBtn: {
+      width: 40,
+      height: 40,
+      borderRadius: 12,
+      backgroundColor: colors.primarySoft,
+      borderWidth: 1,
+      borderColor: colors.activeBorder,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    filteringBanner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+      paddingBottom: 10,
+    },
+    filteringText: {
+      fontSize: 12,
+      fontWeight: '500',
+      color: colors.inkSecondary,
+    },
+    listPad: {
+      padding: 16,
+    },
+    productList: {
+      padding: 16,
+      paddingBottom: 24,
+    },
+    cardRowWrap: {
+      gap: 10,
+      marginBottom: 10,
+    },
+    numberBadge: {
+      minWidth: 26,
+      height: 26,
+      borderRadius: 8,
+      paddingHorizontal: 6,
+      backgroundColor: colors.surfaceSubtle,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    numberText: {
+      fontSize: 12,
+      fontWeight: '700',
+      color: colors.inkSecondary,
+    },
+    productRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 14,
+      paddingVertical: 12,
+      paddingHorizontal: 14,
+      marginBottom: 8,
+    },
+    productInfoPressable: {
+      flex: 1,
+      marginRight: 12,
+      minWidth: 0,
+    },
+    gridCard: {
+      flex: 1,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 16,
+      padding: 12,
+      minHeight: 160,
+      justifyContent: 'space-between',
+    },
+    gridCardHalf: {
+      maxWidth: '49%',
+    },
+    gridCardThird: {
+      maxWidth: '32.5%',
+    },
+    gridTopRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 8,
+    },
+    gridStockText: {
+      fontSize: 11,
+      fontWeight: '600',
+      color: colors.inkMuted,
+    },
+    gridProductName: {
+      fontSize: 14,
+      fontWeight: '700',
+      color: colors.ink,
+      lineHeight: 18,
+      marginBottom: 3,
+    },
+    gridCategory: {
+      fontSize: 11,
+      color: colors.inkMuted,
+      marginBottom: 6,
+    },
+    gridPrice: {
+      fontSize: 15,
+      fontWeight: '800',
+      color: colors.ink,
+    },
+    gridUnit: {
+      fontSize: 11,
+      fontWeight: '500',
+      color: colors.inkMuted,
+    },
+    addPill: {
+      backgroundColor: colors.primary,
+      paddingHorizontal: 14,
+      height: 32,
+      borderRadius: 999,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    addPillText: {
+      fontSize: 12,
+      fontWeight: '700',
+      color: '#FFFFFF',
+    },
+    inlineStepper: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.primary,
+      borderWidth: 1,
+      borderColor: colors.primary,
+      borderRadius: 999,
+      padding: 3,
+      gap: 2,
+    },
+    inlineStepperBtn: {
+      width: 26,
+      height: 26,
+      borderRadius: 13,
+      backgroundColor: '#FFFFFF',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    inlineStepperBtnPlus: {
+      width: 26,
+      height: 26,
+      borderRadius: 13,
+      backgroundColor: '#FFFFFF',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    inlineStepperInput: {
+      minWidth: 32,
+      maxWidth: 48,
+      height: 26,
+      paddingHorizontal: 4,
+      paddingVertical: 0,
+      textAlign: 'center',
+      fontSize: 13,
+      fontWeight: '700',
+      color: '#FFFFFF',
+    },
+    productName: {
+      fontSize: 14,
+      fontWeight: '600',
+      color: colors.ink,
+      marginBottom: 2,
+    },
+    productMeta: {
+      fontSize: 12,
+      color: colors.inkMuted,
+    },
+    productPrice: {
+      color: colors.primary,
+      fontWeight: '700',
+    },
+    emptyCatalog: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: 32,
+    },
+    emptyTitle: {
+      fontSize: 15,
+      fontWeight: '600',
+      color: colors.ink,
+      marginBottom: 4,
+    },
+    emptySub: {
+      fontSize: 13,
+      color: colors.inkMuted,
+    },
 
-  // Mobile Docked Bar
-  dockedBarSafe: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: DS.colors.surface,
-    borderTopWidth: 1,
-    borderTopColor: DS.colors.border,
-    ...DS.floatingShadow,
-  },
-  dockedBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  dockedCount: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: DS.colors.inkSecondary,
-  },
-  dockedTotal: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: DS.colors.ink,
-    letterSpacing: -0.3,
-  },
-  dockedCta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: DS.colors.primary,
-    paddingHorizontal: 18,
-    paddingVertical: 11,
-    borderRadius: 10,
-  },
-  dockedCtaText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#FFFFFF',
-  },
+    // Mobile Floating Pill Checkout Bar
+    floatingBarWrap: {
+      position: 'absolute',
+      left: 14,
+      right: 14,
+      bottom: 14,
+    },
+    floatingCheckoutPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      backgroundColor: colors.primary,
+      paddingVertical: 10,
+      paddingLeft: 14,
+      paddingRight: 10,
+      borderRadius: 999,
+      ...DS.floatingShadow,
+    },
+    floatingLeft: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+    floatingBagIcon: {
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+      backgroundColor: 'rgba(255, 255, 255, 0.14)',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    floatingTotalText: {
+      fontSize: 16,
+      fontWeight: '800',
+      color: '#FFFFFF',
+      letterSpacing: -0.3,
+    },
+    floatingCountText: {
+      fontSize: 12,
+      fontWeight: '500',
+      color: 'rgba(255, 255, 255, 0.78)',
+    },
+    floatingCtaRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      backgroundColor: '#FFFFFF',
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      borderRadius: 999,
+    },
+    floatingCtaText: {
+      fontSize: 13,
+      fontWeight: '700',
+      color: colors.primary,
+    },
 
-  // Side Cart (Large Screens)
-  sideCartPanel: {
-    width: 340,
-    backgroundColor: DS.colors.surface,
-    borderLeftWidth: 1,
-    borderLeftColor: DS.colors.border,
-  },
+    // Side Cart (Large Screens)
+    sideCartPanel: {
+      width: 340,
+      backgroundColor: colors.surface,
+      borderLeftWidth: 1,
+      borderLeftColor: colors.border,
+    },
 
-  // Mobile Sheet
-  sheetOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(17, 24, 39, 0.35)',
-    justifyContent: 'flex-end',
-  },
-  sheetCard: {
-    backgroundColor: DS.colors.surface,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    maxHeight: '85%',
-    minHeight: '55%',
-    ...DS.floatingShadow,
-  },
-  sheetHandle: {
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: DS.colors.border,
-    alignSelf: 'center',
-    marginTop: 8,
-  },
+    // Mobile Sheet
+    sheetOverlay: {
+      flex: 1,
+      backgroundColor: colors.overlay,
+      justifyContent: 'flex-end',
+    },
+    sheetCard: {
+      backgroundColor: colors.surface,
+      borderTopLeftRadius: 22,
+      borderTopRightRadius: 22,
+      maxHeight: '85%',
+      minHeight: '55%',
+      ...DS.floatingShadow,
+    },
+    sheetHandle: {
+      width: 36,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: colors.borderStrong,
+      alignSelf: 'center',
+      marginTop: 8,
+    },
 
-  // Cart Internals
-  cartContainer: {
-    flex: 1,
-    backgroundColor: DS.colors.surface,
-  },
-  cartHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: DS.colors.divider,
-  },
-  cartHeaderLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  cartTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: DS.colors.ink,
-  },
-  cartCountPill: {
-    backgroundColor: DS.colors.surfaceSubtle,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: DS.radius.full,
-  },
-  cartCountText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: DS.colors.ink,
-  },
-  cartHeaderRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  clearText: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: DS.colors.danger,
-  },
-  sheetCloseBtn: {
-    padding: 4,
-  },
-  cartListScroll: {
-    flex: 1,
-  },
-  cartListContent: {
-    paddingHorizontal: 16,
-    flexGrow: 1,
-  },
-  cartEmpty: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 48,
-    gap: 6,
-  },
-  cartEmptyTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: DS.colors.inkSecondary,
-    marginTop: 4,
-  },
-  cartEmptySub: {
-    fontSize: 12,
-    color: DS.colors.inkMuted,
-  },
-  cartRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 12,
-  },
-  rowBorder: {
-    borderBottomWidth: 1,
-    borderBottomColor: DS.colors.divider,
-  },
-  cartItemInfo: {
-    flex: 1,
-    marginRight: 8,
-  },
-  cartItemName: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: DS.colors.ink,
-    marginBottom: 2,
-  },
-  cartItemPrice: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: DS.colors.inkSecondary,
-  },
-  stepper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: DS.colors.surfaceSubtle,
-    borderRadius: 8,
-    padding: 2,
-  },
-  stepperBtn: {
-    width: 26,
-    height: 26,
-    borderRadius: 6,
-    backgroundColor: DS.colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stepperInput: {
-    minWidth: 32,
-    maxWidth: 48,
-    height: 26,
-    paddingHorizontal: 3,
-    paddingVertical: 0,
-    fontSize: 13,
-    fontWeight: '700',
-    color: DS.colors.ink,
-    textAlign: 'center',
-  },
-  removeBtn: {
-    padding: 6,
-    marginLeft: 6,
-  },
+    // Cart Internals
+    cartContainer: {
+      flex: 1,
+      backgroundColor: colors.surface,
+    },
+    cartHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 16,
+      paddingVertical: 14,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.divider,
+    },
+    cartHeaderLeft: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+    cartTitle: {
+      fontSize: 15,
+      fontWeight: '700',
+      color: colors.ink,
+    },
+    cartCountPill: {
+      backgroundColor: colors.surfaceSubtle,
+      paddingHorizontal: 8,
+      paddingVertical: 2,
+      borderRadius: DS.radius.full,
+    },
+    cartCountText: {
+      fontSize: 12,
+      fontWeight: '700',
+      color: colors.ink,
+    },
+    cartHeaderRight: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+    },
+    clearText: {
+      fontSize: 13,
+      fontWeight: '600',
+      color: colors.danger,
+    },
+    sheetCloseBtn: {
+      padding: 4,
+    },
+    cartListScroll: {
+      flex: 1,
+    },
+    cartListContent: {
+      paddingHorizontal: 16,
+      flexGrow: 1,
+    },
+    cartEmpty: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingVertical: 48,
+      gap: 6,
+    },
+    cartEmptyTitle: {
+      fontSize: 14,
+      fontWeight: '600',
+      color: colors.inkSecondary,
+      marginTop: 4,
+    },
+    cartEmptySub: {
+      fontSize: 12,
+      color: colors.inkMuted,
+    },
+    cartRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingVertical: 12,
+    },
+    rowBorder: {
+      borderBottomWidth: 1,
+      borderBottomColor: colors.divider,
+    },
+    cartItemInfo: {
+      flex: 1,
+      marginRight: 8,
+    },
+    cartItemName: {
+      fontSize: 13,
+      fontWeight: '600',
+      color: colors.ink,
+      marginBottom: 2,
+    },
+    cartItemPrice: {
+      fontSize: 12,
+      fontWeight: '500',
+      color: colors.inkSecondary,
+    },
+    stepper: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.primary,
+      borderRadius: 999,
+      padding: 3,
+    },
+    stepperBtn: {
+      width: 24,
+      height: 24,
+      borderRadius: 12,
+      backgroundColor: '#FFFFFF',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    stepperBtnPlus: {
+      width: 24,
+      height: 24,
+      borderRadius: 12,
+      backgroundColor: '#FFFFFF',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    stepperInput: {
+      minWidth: 30,
+      maxWidth: 46,
+      height: 24,
+      paddingHorizontal: 3,
+      paddingVertical: 0,
+      fontSize: 13,
+      fontWeight: '700',
+      color: '#FFFFFF',
+      textAlign: 'center',
+    },
+    removeBtn: {
+      padding: 6,
+      marginLeft: 6,
+    },
 
-  // Payment Box
-  paymentBox: {
-    padding: 16,
-    borderTopWidth: 1,
-    borderTopColor: DS.colors.border,
-    backgroundColor: DS.colors.surface,
-  },
-  totalRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  totalLabel: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: DS.colors.inkSecondary,
-  },
-  totalValue: {
-    fontSize: 22,
-    fontWeight: '700',
-    color: DS.colors.ink,
-    letterSpacing: -0.4,
-  },
-  tenderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  tenderLabel: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: DS.colors.inkSecondary,
-  },
-  tenderInput: {
-    backgroundColor: DS.colors.surfaceSubtle,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    fontSize: 15,
-    fontWeight: '600',
-    color: DS.colors.ink,
-    width: 116,
-    textAlign: 'right',
-  },
-  quickCashRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginBottom: 12,
-  },
-  quickChip: {
-    backgroundColor: DS.colors.surfaceSubtle,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-  },
-  quickChipText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: DS.colors.ink,
-  },
-  changeRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 14,
-    paddingTop: 10,
-    borderTopWidth: 1,
-    borderTopColor: DS.colors.divider,
-  },
-  changeLabel: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: DS.colors.inkSecondary,
-  },
-  changeValue: {
-    fontSize: 16,
-    fontWeight: '700',
-  },
+    // Payment Box
+    paymentBox: {
+      padding: 16,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+      backgroundColor: colors.surface,
+    },
+    totalRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: 12,
+    },
+    totalLabel: {
+      fontSize: 14,
+      fontWeight: '500',
+      color: colors.inkSecondary,
+    },
+    totalValue: {
+      fontSize: 22,
+      fontWeight: '800',
+      color: colors.ink,
+      letterSpacing: -0.4,
+    },
+    tenderRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: 10,
+    },
+    tenderLabel: {
+      fontSize: 13,
+      fontWeight: '500',
+      color: colors.inkSecondary,
+    },
+    tenderInput: {
+      backgroundColor: colors.surfaceSubtle,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      fontSize: 15,
+      fontWeight: '700',
+      color: colors.ink,
+      width: 116,
+      textAlign: 'right',
+    },
+    quickCashRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 6,
+      marginBottom: 12,
+    },
+    quickChip: {
+      backgroundColor: colors.surfaceSubtle,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: 8,
+    },
+    quickChipText: {
+      fontSize: 12,
+      fontWeight: '600',
+      color: colors.ink,
+    },
+    changeRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: 14,
+      paddingTop: 10,
+      borderTopWidth: 1,
+      borderTopColor: colors.divider,
+    },
+    changeLabel: {
+      fontSize: 13,
+      fontWeight: '500',
+      color: colors.inkSecondary,
+    },
+    changeValue: {
+      fontSize: 16,
+      fontWeight: '700',
+    },
 
-  // Modals
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(17, 24, 39, 0.4)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  modalCard: {
-    backgroundColor: DS.colors.surface,
-    borderRadius: 16,
-    padding: 20,
-    width: '100%',
-    maxWidth: 380,
-    maxHeight: '85%',
-    ...DS.floatingShadow,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 14,
-  },
-  modalTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: DS.colors.ink,
-  },
-  confirmList: {
-    maxHeight: 200,
-    marginBottom: 14,
-  },
-  confirmRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 9,
-  },
-  confirmItemName: {
-    flex: 1,
-    fontSize: 13,
-    fontWeight: '500',
-    color: DS.colors.ink,
-    marginRight: 10,
-  },
-  confirmItemPrice: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: DS.colors.ink,
-  },
-  summaryBox: {
-    backgroundColor: DS.colors.bg,
-    borderRadius: 12,
-    padding: 14,
-    width: '100%',
-    marginBottom: 16,
-    gap: 8,
-  },
-  summaryLine: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  summaryDivider: {
-    borderTopWidth: 1,
-    borderTopColor: DS.colors.border,
-    paddingTop: 8,
-    marginTop: 2,
-  },
-  summaryLabel: {
-    fontSize: 13,
-    color: DS.colors.inkSecondary,
-  },
-  summaryValue: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: DS.colors.ink,
-  },
-  modalActions: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  successCard: {
-    backgroundColor: DS.colors.surface,
-    borderRadius: 16,
-    padding: 24,
-    width: '100%',
-    maxWidth: 340,
-    alignItems: 'center',
-    ...DS.floatingShadow,
-  },
-  successCircle: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: DS.colors.primarySoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 12,
-  },
-  successTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: DS.colors.ink,
-    marginBottom: 2,
-  },
-  successSub: {
-    fontSize: 12,
-    color: DS.colors.inkMuted,
-    marginBottom: 16,
-  },
-});
+    // Modals
+    modalOverlay: {
+      flex: 1,
+      backgroundColor: colors.overlay,
+      justifyContent: 'center',
+      alignItems: 'center',
+      padding: 20,
+    },
+    modalCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 20,
+      width: '100%',
+      maxWidth: 380,
+      maxHeight: '85%',
+      ...DS.floatingShadow,
+    },
+    modalHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: 14,
+    },
+    modalTitle: {
+      fontSize: 17,
+      fontWeight: '700',
+      color: colors.ink,
+    },
+    confirmList: {
+      maxHeight: 200,
+      marginBottom: 14,
+    },
+    confirmRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      paddingVertical: 9,
+    },
+    confirmItemName: {
+      flex: 1,
+      fontSize: 13,
+      fontWeight: '500',
+      color: colors.ink,
+      marginRight: 10,
+    },
+    confirmItemPrice: {
+      fontSize: 13,
+      fontWeight: '600',
+      color: colors.ink,
+    },
+    summaryBox: {
+      backgroundColor: colors.bg,
+      borderRadius: 12,
+      padding: 14,
+      width: '100%',
+      marginBottom: 16,
+      gap: 8,
+    },
+    summaryLine: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+    },
+    summaryDivider: {
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+      paddingTop: 8,
+      marginTop: 2,
+    },
+    summaryLabel: {
+      fontSize: 13,
+      color: colors.inkSecondary,
+    },
+    summaryValue: {
+      fontSize: 13,
+      fontWeight: '600',
+      color: colors.ink,
+    },
+    modalActions: {
+      flexDirection: 'row',
+      gap: 10,
+    },
+    successCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 24,
+      width: '100%',
+      maxWidth: 340,
+      alignItems: 'center',
+      ...DS.floatingShadow,
+    },
+    successCircle: {
+      width: 48,
+      height: 48,
+      borderRadius: 24,
+      backgroundColor: colors.primarySoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: 12,
+    },
+    successTitle: {
+      fontSize: 18,
+      fontWeight: '700',
+      color: colors.ink,
+      marginBottom: 2,
+    },
+    successSub: {
+      fontSize: 12,
+      color: colors.inkMuted,
+      marginBottom: 16,
+    },
+  });

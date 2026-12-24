@@ -1,18 +1,20 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
   ScrollView,
   Pressable,
   TextInput,
-  Modal,
   StyleSheet,
   RefreshControl,
 } from 'react-native';
+import { AppModal } from '@/components/ui/app-modal';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FontAwesome5, FontAwesome } from '@expo/vector-icons';
 import { useToast } from '@/components/ui/toast';
+import { useAppSettings } from '@/components/settings/app-settings-provider';
+import { type ThemeColors } from '@/constants/design-system';
 import { AppButton } from '@/components/ui/app-button';
 import { CustomerRepository } from '@/database/repositories/customer-repository';
 import { supabase } from '@/lib/supabase';
@@ -36,6 +38,9 @@ export default function CustomerProfileRoute() {
 }
 
 function CustomerProfileScreen({ customerId }: { customerId: number }) {
+  const { colors } = useAppSettings();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   const toast = useToast();
 
   const [loading, setLoading] = useState(true);
@@ -188,7 +193,7 @@ function CustomerProfileScreen({ customerId }: { customerId: number }) {
     return (
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.errorContainer}>
-          <FontAwesome5 name="exclamation-circle" size={40} color="#be123c" />
+          <FontAwesome5 name="exclamation-circle" size={40} color={colors.danger} />
           <Text style={styles.errorTitle}>Customer Not Found</Text>
           <Text style={styles.errorSubtitle}>
             The customer record could not be located in the database.
@@ -218,9 +223,9 @@ function CustomerProfileScreen({ customerId }: { customerId: number }) {
       <Stack.Screen
         options={{
           title: customer ? customer.name : 'Customer Profile',
-          headerStyle: { backgroundColor: '#FFFFFF' },
+          headerStyle: { backgroundColor: colors.surface },
           headerTintColor: '#111827',
-          headerTitleStyle: { fontWeight: '600', fontSize: 16, color: '#111827' },
+          headerTitleStyle: { fontWeight: '600', fontSize: 16, color: colors.ink },
           headerShadowVisible: false,
           headerRight: () => (
             <Pressable
@@ -257,13 +262,13 @@ function CustomerProfileScreen({ customerId }: { customerId: number }) {
               <View style={styles.profileCard}>
                 <View style={styles.profileTopRow}>
                   <View style={styles.avatarCircle}>
-                    <FontAwesome5 name="user" size={24} color="#059669" />
+                    <FontAwesome5 name="user" size={24} color={colors.primary} />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.profileName}>{customer.name}</Text>
                     {customer.contact_number && (
                       <View style={styles.profileMetaRow}>
-                        <FontAwesome name="phone" size={12} color="#64748b" style={{ marginRight: 6 }} />
+                        <FontAwesome name="phone" size={12} color={colors.inkMuted} style={{ marginRight: 6 }} />
                         <Text style={styles.profileMetaText}>{customer.contact_number}</Text>
                       </View>
                     )}
@@ -311,7 +316,7 @@ function CustomerProfileScreen({ customerId }: { customerId: number }) {
                   <View style={styles.statDivider} />
                   <View style={styles.statBox}>
                     <Text style={styles.statBoxLabel}>Total Repaid</Text>
-                    <Text style={[styles.statBoxValue, { color: '#059669' }]}>
+                    <Text style={[styles.statBoxValue, { color: colors.primary }]}>
                       {formatPHP(customer.total_paid_amount)}
                     </Text>
                   </View>
@@ -479,7 +484,7 @@ function CustomerProfileScreen({ customerId }: { customerId: number }) {
         </ScrollView>
 
         {/* Record Repayment Modal */}
-        <Modal
+        <AppModal
           visible={paymentModalVisible}
           transparent
           animationType="fade"
@@ -497,7 +502,7 @@ function CustomerProfileScreen({ customerId }: { customerId: number }) {
                   hitSlop={10}
                   style={styles.modalCloseBtn}
                 >
-                  <FontAwesome name="times" size={18} color="#64748b" />
+                  <FontAwesome name="times" size={18} color={colors.inkMuted} />
                 </Pressable>
               </View>
 
@@ -511,13 +516,13 @@ function CustomerProfileScreen({ customerId }: { customerId: number }) {
 
               {/* Amount Input */}
               <Text style={styles.inputLabel}>
-                Payment Amount (₱) <Text style={{ color: '#be123c' }}>*</Text>
+                Payment Amount (₱) <Text style={{ color: colors.danger }}>*</Text>
               </Text>
               <TextInput
                 value={paymentAmountStr}
                 onChangeText={setPaymentAmountStr}
                 placeholder="0.00"
-                placeholderTextColor="#94a3b8"
+                placeholderTextColor={colors.inkMuted}
                 keyboardType="decimal-pad"
                 style={styles.amountInput}
               />
@@ -560,7 +565,7 @@ function CustomerProfileScreen({ customerId }: { customerId: number }) {
                 <Text
                   style={[
                     styles.previewValue,
-                    remainingAfterPayment === 0 ? { color: '#059669' } : { color: '#be123c' },
+                    remainingAfterPayment === 0 ? { color: colors.primary } : { color: colors.danger },
                   ]}
                 >
                   {formatPHP(remainingAfterPayment)}
@@ -623,7 +628,7 @@ function CustomerProfileScreen({ customerId }: { customerId: number }) {
                 value={paymentNotes}
                 onChangeText={setPaymentNotes}
                 placeholder="e.g. Paid in full, change donated"
-                placeholderTextColor="#94a3b8"
+                placeholderTextColor={colors.inkMuted}
                 style={styles.notesInput}
               />
 
@@ -648,13 +653,13 @@ function CustomerProfileScreen({ customerId }: { customerId: number }) {
               </View>
             </View>
           </View>
-        </Modal>
+        </AppModal>
       </SafeAreaView>
     </>
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: '#F8F9FA',
@@ -662,7 +667,7 @@ const styles = StyleSheet.create({
   headerAddBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#059669',
+    backgroundColor: colors.primary,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 8,
@@ -692,22 +697,22 @@ const styles = StyleSheet.create({
   errorTitle: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#0f172a',
+    color: colors.ink,
     marginTop: 12,
     marginBottom: 4,
   },
   errorSubtitle: {
     fontSize: 13,
-    color: '#64748b',
+    color: colors.inkMuted,
     textAlign: 'center',
   },
   profileCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderRadius: 14,
     padding: 18,
     marginBottom: 14,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.border,
   },
   profileTopRow: {
     flexDirection: 'row',
@@ -718,7 +723,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: colors.surfaceSubtle,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
@@ -726,7 +731,7 @@ const styles = StyleSheet.create({
   profileName: {
     fontSize: 19,
     fontWeight: '700',
-    color: '#111827',
+    color: colors.ink,
     letterSpacing: -0.3,
   },
   profileMetaRow: {
@@ -736,11 +741,11 @@ const styles = StyleSheet.create({
   },
   profileMetaText: {
     fontSize: 13,
-    color: '#64748b',
+    color: colors.inkMuted,
   },
   profileNotes: {
     fontSize: 12,
-    color: '#64748b',
+    color: colors.inkMuted,
     fontStyle: 'italic',
     marginTop: 4,
   },
@@ -753,10 +758,10 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   balanceBannerRed: {
-    backgroundColor: '#FEF2F2',
+    backgroundColor: colors.dangerSoft,
   },
   balanceBannerGreen: {
-    backgroundColor: '#ECFDF5',
+    backgroundColor: colors.successSoft,
   },
   balanceBannerLabel: {
     fontSize: 12,
@@ -764,10 +769,10 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   balanceBannerLabelRed: {
-    color: '#DC2626',
+    color: colors.danger,
   },
   balanceBannerLabelGreen: {
-    color: '#047857',
+    color: colors.primaryDark,
   },
   balanceBannerAmount: {
     fontSize: 24,
@@ -775,15 +780,15 @@ const styles = StyleSheet.create({
     letterSpacing: -0.4,
   },
   balanceBannerAmountRed: {
-    color: '#DC2626',
+    color: colors.danger,
   },
   balanceBannerAmountGreen: {
-    color: '#047857',
+    color: colors.primaryDark,
   },
   payNowBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#059669',
+    backgroundColor: colors.primary,
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 8,
@@ -796,7 +801,7 @@ const styles = StyleSheet.create({
   statsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f8fafc',
+    backgroundColor: colors.bg,
     borderRadius: 12,
     paddingVertical: 10,
     marginBottom: 14,
@@ -808,26 +813,26 @@ const styles = StyleSheet.create({
   statDivider: {
     width: 1,
     height: 24,
-    backgroundColor: '#e2e8f0',
+    backgroundColor: colors.border,
   },
   statBoxLabel: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#64748b',
+    color: colors.inkMuted,
     textTransform: 'uppercase',
     marginBottom: 2,
   },
   statBoxValue: {
     fontSize: 13,
     fontWeight: '800',
-    color: '#0f172a',
+    color: colors.ink,
   },
   actionButtonsRow: {
     flexDirection: 'row',
   },
   historyTabsRow: {
     flexDirection: 'row',
-    backgroundColor: '#F3F4F6',
+    backgroundColor: colors.surfaceSubtle,
     borderRadius: 10,
     padding: 3,
     marginBottom: 12,
@@ -841,24 +846,24 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   historyTabActive: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
   },
   historyTabText: {
     fontSize: 12,
     fontWeight: '500',
-    color: '#6B7280',
+    color: colors.inkMuted,
   },
   historyTabTextActive: {
-    color: '#111827',
+    color: colors.ink,
     fontWeight: '600',
   },
   historyCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderRadius: 12,
     padding: 14,
     marginBottom: 8,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.border,
   },
   historyCardHeader: {
     flexDirection: 'row',
@@ -869,20 +874,20 @@ const styles = StyleSheet.create({
   historyTxNumber: {
     fontSize: 13,
     fontWeight: '800',
-    color: '#0f172a',
+    color: colors.ink,
   },
   historyDate: {
     fontSize: 11,
-    color: '#64748b',
+    color: colors.inkMuted,
     marginTop: 2,
   },
   historyAmount: {
     fontSize: 16,
     fontWeight: '900',
-    color: '#be123c',
+    color: colors.danger,
   },
   lineItemsBox: {
-    backgroundColor: '#f8fafc',
+    backgroundColor: colors.bg,
     borderRadius: 8,
     padding: 8,
     marginTop: 4,
@@ -894,64 +899,64 @@ const styles = StyleSheet.create({
   },
   lineItemName: {
     fontSize: 12,
-    color: '#334155',
+    color: colors.inkSecondary,
     fontWeight: '600',
   },
   lineItemSubtotal: {
     fontSize: 12,
-    color: '#0f172a',
+    color: colors.ink,
     fontWeight: '700',
   },
   historyNotes: {
     fontSize: 11,
-    color: '#64748b',
+    color: colors.inkMuted,
     fontStyle: 'italic',
     marginTop: 6,
   },
   paymentCard: {
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.surface,
     borderRadius: 12,
     padding: 14,
     marginBottom: 10,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: colors.border,
   },
   paymentAmount: {
     fontSize: 16,
     fontWeight: '900',
-    color: '#059669',
+    color: colors.primary,
   },
   paymentMethodBadge: {
     fontSize: 10,
     fontWeight: '800',
-    color: '#059669',
-    backgroundColor: '#ecfdf5',
+    color: colors.primary,
+    backgroundColor: colors.successSoft,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
     marginTop: 2,
   },
   emptyHistoryBox: {
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.surface,
     borderRadius: 12,
     padding: 24,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: colors.border,
   },
   emptyHistoryText: {
     fontSize: 13,
-    color: '#94a3b8',
+    color: colors.inkMuted,
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    backgroundColor: colors.overlay,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 16,
   },
   modalCard: {
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.surface,
     borderRadius: 20,
     padding: 20,
     width: '100%',
@@ -971,51 +976,51 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 18,
     fontWeight: '900',
-    color: '#0f172a',
+    color: colors.ink,
   },
   modalSubtitle: {
     fontSize: 13,
-    color: '#64748b',
+    color: colors.inkMuted,
     marginTop: 2,
   },
   modalCloseBtn: {
     padding: 4,
   },
   modalBalanceBox: {
-    backgroundColor: '#fff1f2',
+    backgroundColor: colors.dangerSoft,
     borderRadius: 10,
     padding: 10,
     marginBottom: 14,
     borderWidth: 1,
-    borderColor: '#fecdd3',
+    borderColor: colors.danger,
   },
   modalBalanceLabel: {
     fontSize: 11,
-    color: '#be123c',
+    color: colors.danger,
     fontWeight: '700',
   },
   modalBalanceValue: {
     fontSize: 18,
     fontWeight: '900',
-    color: '#be123c',
+    color: colors.danger,
     marginTop: 2,
   },
   inputLabel: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#475569',
+    color: colors.inkSecondary,
     marginBottom: 6,
   },
   amountInput: {
-    backgroundColor: '#f8fafc',
+    backgroundColor: colors.bg,
     borderWidth: 1.5,
-    borderColor: '#059669',
+    borderColor: colors.primary,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 20,
     fontWeight: '800',
-    color: '#0f172a',
+    color: colors.ink,
   },
   quickButtonsRow: {
     flexDirection: 'row',
@@ -1025,30 +1030,30 @@ const styles = StyleSheet.create({
   },
   quickBtn: {
     flex: 1,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: colors.surfaceSubtle,
     paddingVertical: 6,
     borderRadius: 6,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: colors.border,
   },
   quickBtnText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#334155',
+    color: colors.inkSecondary,
   },
   previewBox: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#f8fafc',
+    backgroundColor: colors.bg,
     padding: 10,
     borderRadius: 8,
     marginBottom: 4,
   },
   previewLabel: {
     fontSize: 12,
-    color: '#64748b',
+    color: colors.inkMuted,
   },
   previewValue: {
     fontSize: 13,
@@ -1066,31 +1071,31 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: 8,
     borderRadius: 8,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: colors.surfaceSubtle,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: colors.border,
   },
   methodBtnActive: {
-    backgroundColor: '#059669',
-    borderColor: '#059669',
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
   methodBtnText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#64748b',
+    color: colors.inkMuted,
   },
   methodBtnTextActive: {
     color: '#ffffff',
   },
   notesInput: {
-    backgroundColor: '#f8fafc',
+    backgroundColor: colors.bg,
     borderWidth: 1,
-    borderColor: '#cbd5e1',
+    borderColor: colors.borderStrong,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 8,
     fontSize: 13,
-    color: '#0f172a',
+    color: colors.ink,
     marginBottom: 16,
   },
   modalActionsRow: {

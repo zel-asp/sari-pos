@@ -1,13 +1,22 @@
-import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { createPortal } from 'react-dom';
 import {
-  View,
-  Text,
   Animated,
-  StyleSheet,
-  Pressable,
   Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
 } from 'react-native';
-import { FontAwesome5, FontAwesome } from '@expo/vector-icons';
+import { FontAwesome, FontAwesome5 } from '@expo/vector-icons';
+import { useAppSettings } from '@/components/settings/app-settings-provider';
 import { DS } from '@/constants/design-system';
 
 export type ToastType = 'success' | 'error' | 'warning' | 'info';
@@ -19,7 +28,7 @@ export interface ToastOptions {
   duration?: number;
 }
 
-interface ToastContextType {
+interface ToastContextValue {
   show: (options: ToastOptions) => void;
   success: (title: string, message?: string) => void;
   error: (title: string, message?: string) => void;
@@ -28,162 +37,231 @@ interface ToastContextType {
   hide: () => void;
 }
 
-const ToastContext = createContext<ToastContextType | null>(null);
-
-export function useToast() {
-  const context = useContext(ToastContext);
-  if (!context) {
-    throw new Error('useToast must be used within a ToastProvider');
-  }
-  return context;
+interface ToastOverlayContextValue {
+  toast: ToastOptions | null;
+  opacity: Animated.Value;
+  translateY: Animated.Value;
+  hide: () => void;
+  topModalId: string | null;
+  registerModal: (id: string) => void;
+  unregisterModal: (id: string) => void;
 }
 
-interface ToastState extends ToastOptions {
-  id: number;
+const ToastContext = createContext<ToastContextValue | null>(null);
+const ToastOverlayContext = createContext<ToastOverlayContextValue | null>(null);
+
+export function useToast(): ToastContextValue {
+  const ctx = useContext(ToastContext);
+  if (!ctx) {
+    throw new Error('useToast must be used within a ToastProvider');
+  }
+  return ctx;
+}
+
+export function useToastOverlay(): ToastOverlayContextValue | null {
+  return useContext(ToastOverlayContext);
+}
+
+export function ToastBanner() {
+  const { colors } = useAppSettings();
+  const overlay = useToastOverlay();
+
+  if (!overlay || !overlay.toast) return null;
+
+  const { toast, opacity, translateY, hide } = overlay;
+
+  const accent = (() => {
+    switch (toast.type) {
+      case 'success':
+        return { icon: 'check-circle', color: colors.success, bg: colors.successSoft };
+      case 'error':
+        return { icon: 'exclamation-circle', color: colors.danger, bg: colors.dangerSoft };
+      case 'warning':
+        return { icon: 'exclamation-triangle', color: colors.warning, bg: colors.warningSoft };
+      case 'info':
+      default:
+        return { icon: 'info-circle', color: colors.primary, bg: colors.primarySoft };
+    }
+  })();
+
+  return (
+    <View pointerEvents="box-none" style={styles.toastLayer}>
+      <Animated.View
+        pointerEvents="auto"
+        style={[
+          styles.toastContainer,
+          {
+            backgroundColor: colors.surface,
+            borderColor: colors.border,
+            opacity,
+            transform: [{ translateY }],
+          },
+        ]}
+      >
+        <Pressable onPress={hide} style={styles.toastInner}>
+          <View style={[styles.iconBox, { backgroundColor: accent.bg }]}>
+            <FontAwesome5 name={accent.icon} size={14} color={accent.color} />
+          </View>
+          <View style={styles.textBox}>
+            <Text style={[styles.toastTitle, { color: colors.ink }]}>
+              {toast.title}
+            </Text>
+            {toast.message ? (
+              <Text
+                style={[styles.toastMessage, { color: colors.inkSecondary }]}
+                numberOfLines={2}
+              >
+                {toast.message}
+              </Text>
+            ) : null}
+          </View>
+          <Pressable onPress={hide} hitSlop={10} style={styles.closeBtn}>
+            <FontAwesome name="times" size={13} color={colors.inkMuted} />
+          </Pressable>
+        </Pressable>
+      </Animated.View>
+    </View>
+  );
 }
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
-  const [toast, setToast] = useState<ToastState | null>(null);
+  const [toast, setToast] = useState<ToastOptions | null>(null);
+  const [modalStack, setModalStack] = useState<string[]>([]);
   const [opacity] = useState(() => new Animated.Value(0));
   const [translateY] = useState(() => new Animated.Value(-24));
-  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const registerModal = useCallback((id: string) => {
+    setModalStack((prev) => (prev.includes(id) ? prev : [...prev, id]));
+  }, []);
+
+  const unregisterModal = useCallback((id: string) => {
+    setModalStack((prev) => prev.filter((item) => item !== id));
+  }, []);
 
   const hide = useCallback(() => {
-    if (hideTimerRef.current) {
-      clearTimeout(hideTimerRef.current);
-      hideTimerRef.current = null;
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
     }
-
     Animated.parallel([
       Animated.timing(opacity, {
         toValue: 0,
         duration: 180,
-        useNativeDriver: Platform.OS !== 'web',
+        useNativeDriver: true,
       }),
       Animated.timing(translateY, {
-        toValue: -16,
+        toValue: -24,
         duration: 180,
-        useNativeDriver: Platform.OS !== 'web',
+        useNativeDriver: true,
       }),
-    ]).start(() => {
-      setToast(null);
+    ]).start(({ finished }) => {
+      if (finished) setToast(null);
     });
   }, [opacity, translateY]);
 
   const show = useCallback(
     (options: ToastOptions) => {
-      if (hideTimerRef.current) {
-        clearTimeout(hideTimerRef.current);
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
       }
-
-      setToast({
-        ...options,
-        type: options.type || 'info',
-        id: Date.now(),
-      });
-
+      setToast(options);
       opacity.setValue(0);
       translateY.setValue(-24);
 
       Animated.parallel([
         Animated.timing(opacity, {
           toValue: 1,
-          duration: 200,
-          useNativeDriver: Platform.OS !== 'web',
+          duration: 220,
+          useNativeDriver: true,
         }),
         Animated.spring(translateY, {
           toValue: 0,
-          friction: 8,
-          tension: 70,
-          useNativeDriver: Platform.OS !== 'web',
+          useNativeDriver: true,
+          speed: 22,
+          bounciness: 6,
         }),
       ]).start();
 
-      const duration = options.duration ?? (options.type === 'error' ? 4200 : 2800);
-      hideTimerRef.current = setTimeout(() => {
-        hide();
-      }, duration);
+      timerRef.current = setTimeout(hide, options.duration ?? 3000);
     },
-    [hide, opacity, translateY]
+    [hide, opacity, translateY],
   );
 
-  const success = useCallback((title: string, message?: string) => {
-    show({ type: 'success', title, message });
-  }, [show]);
+  const success = useCallback(
+    (title: string, message?: string) => {
+      show({ type: 'success', title, message });
+    },
+    [show],
+  );
 
-  const error = useCallback((title: string, message?: string) => {
-    show({ type: 'error', title, message });
-  }, [show]);
+  const error = useCallback(
+    (title: string, message?: string) => {
+      show({ type: 'error', title, message });
+    },
+    [show],
+  );
 
-  const warning = useCallback((title: string, message?: string) => {
-    show({ type: 'warning', title, message });
-  }, [show]);
+  const warning = useCallback(
+    (title: string, message?: string) => {
+      show({ type: 'warning', title, message });
+    },
+    [show],
+  );
 
-  const info = useCallback((title: string, message?: string) => {
-    show({ type: 'info', title, message });
-  }, [show]);
+  const info = useCallback(
+    (title: string, message?: string) => {
+      show({ type: 'info', title, message });
+    },
+    [show],
+  );
 
-  const getToastIcon = (type: ToastType) => {
-    switch (type) {
-      case 'success':
-        return <FontAwesome5 name="check-circle" size={16} color="#10B981" />;
-      case 'error':
-        return <FontAwesome5 name="exclamation-circle" size={16} color="#F87171" />;
-      case 'warning':
-        return <FontAwesome5 name="exclamation-triangle" size={14} color="#FBBF24" />;
-      case 'info':
-      default:
-        return <FontAwesome5 name="info-circle" size={16} color="#60A5FA" />;
-    }
-  };
+  const toastValue = useMemo<ToastContextValue>(
+    () => ({ show, success, error, warning, info, hide }),
+    [show, success, error, warning, info, hide],
+  );
+
+  const topModalId = modalStack.length > 0 ? modalStack[modalStack.length - 1] : null;
+
+  const overlayValue = useMemo<ToastOverlayContextValue>(
+    () => ({ toast, opacity, translateY, hide, topModalId, registerModal, unregisterModal }),
+    [toast, opacity, translateY, hide, topModalId, registerModal, unregisterModal],
+  );
+
+  const isWebClient = Platform.OS === 'web' && typeof document !== 'undefined';
 
   return (
-    <ToastContext.Provider value={{ show, success, error, warning, info, hide }}>
-      {children}
-      {toast && (
-        <Animated.View
-          style={[
-            styles.toastContainer,
-            {
-              opacity,
-              transform: [{ translateY }],
-            },
-          ]}
-        >
-          <Pressable onPress={hide} style={styles.toastInner}>
-            <View style={styles.iconBox}>{getToastIcon(toast.type || 'info')}</View>
-            <View style={styles.textBox}>
-              <Text style={styles.toastTitle}>{toast.title}</Text>
-              {toast.message ? (
-                <Text style={styles.toastMessage} numberOfLines={2}>
-                  {toast.message}
-                </Text>
-              ) : null}
-            </View>
-            <Pressable onPress={hide} hitSlop={10} style={styles.closeBtn}>
-              <FontAwesome name="times" size={13} color="#6B7280" />
-            </Pressable>
-          </Pressable>
-        </Animated.View>
-      )}
+    <ToastContext.Provider value={toastValue}>
+      <ToastOverlayContext.Provider value={overlayValue}>
+        {children}
+        {isWebClient
+          ? createPortal(<ToastBanner />, document.body)
+          : modalStack.length === 0
+            ? <ToastBanner />
+            : null}
+      </ToastOverlayContext.Provider>
     </ToastContext.Provider>
   );
 }
 
 const styles = StyleSheet.create({
+  toastLayer: {
+    position: Platform.OS === 'web' ? ('fixed' as any) : 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 2147483647,
+    elevation: 999,
+    alignItems: 'center',
+    paddingTop: Platform.OS === 'web' ? 18 : 52,
+    paddingHorizontal: 16,
+  },
   toastContainer: {
-    position: 'absolute',
-    top: Platform.OS === 'web' ? 18 : 52,
-    left: 16,
-    right: 16,
-    zIndex: 99999,
-    borderRadius: 12,
-    backgroundColor: DS.colors.surfaceSubtle,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: DS.colors.activeBorder,
     maxWidth: 440,
-    alignSelf: 'center',
-    width: '92%',
+    width: '100%',
     ...DS.floatingShadow,
   },
   toastInner: {
@@ -193,7 +271,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
   },
   iconBox: {
-    marginRight: 10,
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    marginRight: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -201,20 +282,18 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   toastTitle: {
-    color: DS.colors.ink,
     fontSize: 13,
-    fontWeight: '600',
+    fontWeight: '700',
     letterSpacing: -0.1,
   },
   toastMessage: {
-    color: '#4B5563',
     fontSize: 12,
-    fontWeight: '400',
+    fontWeight: '500',
     marginTop: 2,
     lineHeight: 16,
   },
   closeBtn: {
-    marginLeft: 8,
-    padding: 4,
+    padding: 6,
+    marginLeft: 6,
   },
 });

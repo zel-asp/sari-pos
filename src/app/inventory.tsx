@@ -1,10 +1,11 @@
 import { AppLayout } from '@/components/navigation/app-layout';
+import { useAppSettings } from '@/components/settings/app-settings-provider';
 import { ProductCard } from '@/components/products/product-card';
 import { AppButton } from '@/components/ui/app-button';
 import { FilterChips } from '@/components/ui/filter-chips';
 import { Pagination } from '@/components/ui/pagination';
 import { Skeleton } from '@/components/ui/skeleton';
-import { DS } from '@/constants/design-system';
+import { DS, type ThemeColors } from '@/constants/design-system';
 import { useProducts } from '@/hooks/use-products';
 import { formatPHP } from '@/utils/currency';
 import { FontAwesome5 } from '@expo/vector-icons';
@@ -18,19 +19,26 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 
 type StatusFilter = 'all' | 'low_stock' | 'out_of_stock';
+type ViewMode = 'list' | 'cards';
 
 const PAGE_SIZE = 15;
 
 export default function InventoryScreen() {
+  const { colors } = useAppSettings();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const { width } = useWindowDimensions();
+  const cardCols = width >= 768 ? 3 : 2;
   const { products, categories, loading, refresh } = useProducts();
 
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [viewMode, setViewMode] = useState<ViewMode>('list');
   const [page, setPage] = useState(1);
   const [filtering, setFiltering] = useState(false);
   const filterTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -118,7 +126,7 @@ export default function InventoryScreen() {
               style={({ pressed }) => [styles.headerIconBtn, pressed && { opacity: 0.7 }]}
               accessibilityLabel="Stock History"
             >
-              <FontAwesome5 name="history" size={14} color={DS.colors.ink} />
+              <FontAwesome5 name="history" size={14} color={colors.ink} />
             </Pressable>
             <Pressable
               onPress={() => router.push('/products/new')}
@@ -135,15 +143,48 @@ export default function InventoryScreen() {
           <View style={styles.filterHeader}>
             <View style={styles.filterInner}>
               <View style={styles.valueRow}>
-                <Text style={styles.valueLabel}>Stock Value</Text>
-                <Text style={styles.valueAmount}>{formatPHP(stats.totalValuation)}</Text>
+                <View>
+                  <Text style={styles.valueLabel}>Stock Value</Text>
+                  <Text style={styles.valueAmount}>{formatPHP(stats.totalValuation)}</Text>
+                </View>
+
+                <View style={styles.viewToggle}>
+                  <Pressable
+                    onPress={() => setViewMode('list')}
+                    style={[
+                      styles.viewToggleBtn,
+                      viewMode === 'list' && styles.viewToggleBtnActive,
+                    ]}
+                    accessibilityLabel="List view"
+                  >
+                    <FontAwesome5
+                      name="list"
+                      size={12}
+                      color={viewMode === 'list' ? '#FFFFFF' : colors.inkSecondary}
+                    />
+                  </Pressable>
+                  <Pressable
+                    onPress={() => setViewMode('cards')}
+                    style={[
+                      styles.viewToggleBtn,
+                      viewMode === 'cards' && styles.viewToggleBtnActive,
+                    ]}
+                    accessibilityLabel="Cards view"
+                  >
+                    <FontAwesome5
+                      name="th-large"
+                      size={12}
+                      color={viewMode === 'cards' ? '#FFFFFF' : colors.inkSecondary}
+                    />
+                  </Pressable>
+                </View>
               </View>
 
               <View style={styles.searchBox}>
                 <FontAwesome5
                   name="search"
                   size={13}
-                  color={DS.colors.inkMuted}
+                  color={colors.inkMuted}
                   style={{ marginRight: 8 }}
                 />
                 <TextInput
@@ -153,7 +194,7 @@ export default function InventoryScreen() {
                     setPage(1);
                   }}
                   placeholder="Search name or barcode..."
-                  placeholderTextColor={DS.colors.inkMuted}
+                  placeholderTextColor={colors.inkMuted}
                   style={styles.searchInput}
                 />
                 {search.length > 0 && (
@@ -164,25 +205,17 @@ export default function InventoryScreen() {
                     }}
                     hitSlop={8}
                   >
-                    <FontAwesome5 name="times-circle" size={14} color={DS.colors.inkMuted} />
+                    <FontAwesome5 name="times-circle" size={14} color={colors.inkMuted} />
                   </Pressable>
                 )}
               </View>
 
-              {/* Single-Row Filter Bar + More Modal */}
+              {/* Single-Row Filter Bar + More Modal (no dots) */}
               <FilterChips<StatusFilter>
                 options={[
-                  { value: 'all', label: `All (${stats.totalCount})`, dotColor: null },
-                  {
-                    value: 'low_stock',
-                    label: `Low (${stats.lowStockCount})`,
-                    dotColor: DS.colors.warning,
-                  },
-                  {
-                    value: 'out_of_stock',
-                    label: `Out (${stats.outOfStockCount})`,
-                    dotColor: DS.colors.danger,
-                  },
+                  { value: 'all', label: `All (${stats.totalCount})` },
+                  { value: 'low_stock', label: `Low (${stats.lowStockCount})` },
+                  { value: 'out_of_stock', label: `Out (${stats.outOfStockCount})` },
                 ]}
                 value={statusFilter}
                 onChange={(next) => {
@@ -223,18 +256,18 @@ export default function InventoryScreen() {
             </View>
           </View>
 
-          {/* Product List */}
+          {/* Product List / Cards */}
           {loading || filtering ? (
             <View style={styles.listPad}>
               <View style={styles.listInner}>
                 {filtering && !loading ? (
                   <View style={styles.filteringBanner}>
-                    <ActivityIndicator size="small" color={DS.colors.inkSecondary} />
+                    <ActivityIndicator size="small" color={colors.inkSecondary} />
                     <Text style={styles.filteringText}>Filtering inventory...</Text>
                   </View>
                 ) : null}
                 {[1, 2, 3, 4, 5].map((i) => (
-                  <Skeleton key={i} height={64} borderRadius={12} style={{ marginBottom: 8 }} />
+                  <Skeleton key={i} height={64} borderRadius={14} style={{ marginBottom: 8 }} />
                 ))}
               </View>
             </View>
@@ -268,15 +301,19 @@ export default function InventoryScreen() {
             </View>
           ) : (
             <FlatList
+              key={`inv-${viewMode}-${cardCols}`}
               data={paginatedProducts}
+              numColumns={viewMode === 'cards' ? cardCols : 1}
               keyExtractor={(item) => item.id.toString()}
               contentContainerStyle={styles.listContent}
+              columnWrapperStyle={viewMode === 'cards' ? styles.cardRowWrap : undefined}
               showsVerticalScrollIndicator={false}
               refreshControl={
                 <RefreshControl
                   refreshing={loading}
                   onRefresh={refresh}
-                  colors={[DS.colors.primary]}
+                  colors={[colors.primary]}
+                  tintColor={colors.primary}
                 />
               }
               ListFooterComponent={
@@ -289,19 +326,47 @@ export default function InventoryScreen() {
                   />
                 </View>
               }
-              renderItem={({ item }) => (
-                <View style={styles.listInner}>
-                  <ProductCard
-                    product={item}
-                    onPress={() =>
-                      router.push({
-                        pathname: '/products/[id]',
-                        params: { id: item.id.toString() },
-                      })
-                    }
-                  />
-                </View>
-              )}
+              renderItem={({ item, index }) => {
+                const itemNumber = (page - 1) * PAGE_SIZE + index + 1;
+                if (viewMode === 'cards') {
+                  return (
+                    <View
+                      style={[
+                        styles.gridItemWrap,
+                        cardCols === 3 ? styles.gridItemThird : styles.gridItemHalf,
+                      ]}
+                    >
+                      <ProductCard
+                        product={item}
+                        indexNumber={itemNumber}
+                        variant="card"
+                        onPress={() =>
+                          router.push({
+                            pathname: '/products/[id]',
+                            params: { id: item.id.toString() },
+                          })
+                        }
+                      />
+                    </View>
+                  );
+                }
+
+                return (
+                  <View style={styles.listInner}>
+                    <ProductCard
+                      product={item}
+                      indexNumber={itemNumber}
+                      variant="list"
+                      onPress={() =>
+                        router.push({
+                          pathname: '/products/[id]',
+                          params: { id: item.id.toString() },
+                        })
+                      }
+                    />
+                  </View>
+                );
+              }}
             />
           )}
         </View>
@@ -310,191 +375,175 @@ export default function InventoryScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: DS.colors.bg,
-  },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  headerIconBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 8,
-    backgroundColor: DS.colors.surfaceSubtle,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerAddBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: DS.colors.primary,
-    paddingHorizontal: 12,
-    height: 34,
-    borderRadius: 8,
-  },
-  headerAddText: {
-    color: '#FFFFFF',
-    fontWeight: '600',
-    fontSize: 13,
-  },
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: colors.bg,
+    },
+    headerActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+    headerIconBtn: {
+      width: 34,
+      height: 34,
+      borderRadius: 10,
+      backgroundColor: colors.surfaceSubtle,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    headerAddBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      backgroundColor: colors.primary,
+      paddingHorizontal: 12,
+      height: 34,
+      borderRadius: 10,
+    },
+    headerAddText: {
+      color: '#FFFFFF',
+      fontWeight: '700',
+      fontSize: 13,
+    },
 
-  filterHeader: {
-    backgroundColor: DS.colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: DS.colors.border,
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 10,
-  },
-  filterInner: {
-    width: '100%',
-    maxWidth: DS.layout.maxWidth,
-    alignSelf: 'center',
-  },
-  valueRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    marginBottom: 10,
-  },
-  valueLabel: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: DS.colors.inkSecondary,
-  },
-  valueAmount: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: DS.colors.ink,
-    letterSpacing: -0.3,
-  },
-  searchBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: DS.colors.surfaceSubtle,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    height: 40,
-    marginBottom: 10,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 14,
-    color: DS.colors.ink,
-    paddingVertical: 0,
-  },
-  statusRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginBottom: 8,
-  },
-  statusPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: DS.radius.full,
-    backgroundColor: DS.colors.surfaceSubtle,
-  },
-  statusPillActive: {
-    backgroundColor: DS.colors.activeSurface,
-    borderWidth: 1,
-    borderColor: '#9CA3AF',
-  },
-  statusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  statusPillText: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: DS.colors.inkSecondary,
-  },
-  statusPillTextActive: {
-    color: DS.colors.ink,
-    fontWeight: '600',
-  },
-  filteringBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingBottom: 10,
-  },
-  filteringText: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: DS.colors.inkSecondary,
-  },
-  categoryScroll: {
-    gap: 6,
-    paddingTop: 2,
-  },
-  catChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: DS.radius.full,
-    borderWidth: 1,
-    borderColor: DS.colors.border,
-    backgroundColor: DS.colors.surface,
-  },
-  catChipActive: {
-    borderColor: DS.colors.primary,
-    backgroundColor: DS.colors.primarySoft,
-  },
-  catChipText: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: DS.colors.inkSecondary,
-  },
-  catChipTextActive: {
-    color: DS.colors.primaryDark,
-    fontWeight: '600',
-  },
+    filterHeader: {
+      backgroundColor: colors.surface,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+      paddingHorizontal: 16,
+      paddingTop: 12,
+      paddingBottom: 10,
+    },
+    filterInner: {
+      width: '100%',
+      maxWidth: DS.layout.maxWidth,
+      alignSelf: 'center',
+    },
+    valueRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 10,
+    },
+    valueLabel: {
+      fontSize: 11,
+      fontWeight: '600',
+      color: colors.inkMuted,
+    },
+    valueAmount: {
+      fontSize: 19,
+      fontWeight: '800',
+      color: colors.ink,
+      letterSpacing: -0.4,
+    },
+    viewToggle: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.surfaceSubtle,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 10,
+      padding: 3,
+      gap: 2,
+    },
+    viewToggleBtn: {
+      width: 32,
+      height: 28,
+      borderRadius: 7,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    viewToggleBtnActive: {
+      backgroundColor: colors.primary,
+    },
+    searchBox: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.surfaceSubtle,
+      borderRadius: 12,
+      paddingHorizontal: 12,
+      height: 40,
+      marginBottom: 10,
+    },
+    searchInput: {
+      flex: 1,
+      fontSize: 14,
+      color: colors.ink,
+      paddingVertical: 0,
+    },
+    filteringBanner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+      paddingBottom: 10,
+    },
+    filteringText: {
+      fontSize: 12,
+      fontWeight: '500',
+      color: colors.inkSecondary,
+    },
 
-  listPad: {
-    padding: 16,
-  },
-  listContent: {
-    padding: 16,
-    paddingBottom: 48,
-  },
-  listInner: {
-    width: '100%',
-    maxWidth: DS.layout.maxWidth,
-    alignSelf: 'center',
-  },
-  emptyWrap: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 20,
-  },
-  emptyCard: {
-    ...DS.card,
-    padding: 28,
-    alignItems: 'center',
-    width: '100%',
-    maxWidth: 340,
-  },
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: DS.colors.ink,
-    marginBottom: 6,
-  },
-  emptySubtitle: {
-    fontSize: 13,
-    color: DS.colors.inkSecondary,
-    textAlign: 'center',
-    lineHeight: 19,
-    marginBottom: 18,
-  },
-});
+    listPad: {
+      padding: 16,
+    },
+    listContent: {
+      padding: 16,
+      paddingBottom: 48,
+    },
+    listInner: {
+      width: '100%',
+      maxWidth: DS.layout.maxWidth,
+      alignSelf: 'center',
+    },
+    cardRowWrap: {
+      width: '100%',
+      maxWidth: DS.layout.maxWidth,
+      alignSelf: 'center',
+      gap: 10,
+      marginBottom: 10,
+    },
+    gridItemWrap: {
+      flex: 1,
+    },
+    gridItemHalf: {
+      maxWidth: '49%',
+    },
+    gridItemThird: {
+      maxWidth: '32.5%',
+    },
+    emptyWrap: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: 20,
+    },
+    emptyCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 28,
+      alignItems: 'center',
+      width: '100%',
+      maxWidth: 340,
+    },
+    emptyTitle: {
+      fontSize: 16,
+      fontWeight: '700',
+      color: colors.ink,
+      marginBottom: 6,
+    },
+    emptySubtitle: {
+      fontSize: 13,
+      color: colors.inkSecondary,
+      textAlign: 'center',
+      lineHeight: 19,
+      marginBottom: 18,
+    },
+  });

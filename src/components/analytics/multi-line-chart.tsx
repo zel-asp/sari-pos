@@ -1,22 +1,23 @@
 import React, { useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
   Pressable,
+  StyleSheet,
+  Text,
   useWindowDimensions,
+  View,
 } from 'react-native';
 import Svg, {
-  Path,
-  Line,
   Circle,
-  Text as SvgText,
   Defs,
-  LinearGradient,
-  Stop,
   G,
+  Line,
+  LinearGradient,
+  Path,
+  Stop,
+  Text as SvgText,
 } from 'react-native-svg';
 import { FontAwesome } from '@expo/vector-icons';
+import { useAppSettings } from '@/components/settings/app-settings-provider';
 import { DS } from '@/constants/design-system';
 import { formatPHP } from '@/utils/currency';
 import { type ChartDataPoint } from '@/database/repositories/analytics-repository';
@@ -27,6 +28,7 @@ interface MultiLineChartProps {
 }
 
 export function MultiLineChart({ data, height = 240 }: MultiLineChartProps) {
+  const { colors } = useAppSettings();
   const { width: windowWidth } = useWindowDimensions();
   const availableWidth =
     windowWidth >= 768
@@ -43,13 +45,20 @@ export function MultiLineChart({ data, height = 240 }: MultiLineChartProps) {
 
   if (!data || data.length === 0) {
     return (
-      <View style={[styles.emptyContainer, { height }]}>
-        <Text style={styles.emptyText}>No data for this period.</Text>
+      <View
+        style={[
+          styles.emptyContainer,
+          { height, backgroundColor: colors.surface, borderColor: colors.border },
+        ]}
+      >
+        <Text style={[styles.emptyText, { color: colors.inkMuted }]}>
+          No data for this period.
+        </Text>
       </View>
     );
   }
 
-  const paddingLeft = 52;
+  const paddingLeft = 50;
   const paddingRight = 18;
   const paddingTop = 18;
   const paddingBottom = 34;
@@ -72,132 +81,172 @@ export function MultiLineChart({ data, height = 240 }: MultiLineChartProps) {
   };
 
   const getY = (valCentavos: number) => {
-    const ratio = Math.min(1, Math.max(0, valCentavos / scaleMax));
+    const ratio = valCentavos / scaleMax;
     return paddingTop + innerHeight - ratio * innerHeight;
   };
 
-  const makeSmoothPath = (values: number[]) => {
-    if (values.length === 0) return '';
-    const points = values.map((v, i) => ({ x: getX(i), y: getY(v) }));
-    if (points.length === 1) return `M ${points[0].x} ${points[0].y}`;
+  const generatePath = (key: 'inflowsCentavos' | 'capitalCentavos' | 'lossesCentavos') =>
+    data
+      .map((d, i) => {
+        const x = getX(i);
+        const y = getY(d[key]);
+        return `${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`;
+      })
+      .join(' ');
 
-    let d = `M ${points[0].x} ${points[0].y}`;
-    for (let i = 0; i < points.length - 1; i++) {
-      const p0 = points[i === 0 ? 0 : i - 1];
-      const p1 = points[i];
-      const p2 = points[i + 1];
-      const p3 = points[i + 2] || p2;
-
-      const cp1x = p1.x + (p2.x - p0.x) / 6;
-      const cp1y = p1.y + (p2.y - p0.y) / 6;
-      const cp2x = p2.x - (p3.x - p1.x) / 6;
-      const cp2y = p2.y - (p3.y - p1.y) / 6;
-
-      d += ` C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${p2.x} ${p2.y}`;
-    }
-    return d;
+  const generateAreaPath = (key: 'inflowsCentavos') => {
+    const linePath = generatePath(key);
+    if (!linePath) return '';
+    const lastX = getX(data.length - 1).toFixed(1);
+    const firstX = getX(0).toFixed(1);
+    const bottomY = (paddingTop + innerHeight).toFixed(1);
+    return `${linePath} L ${lastX} ${bottomY} L ${firstX} ${bottomY} Z`;
   };
 
-  const inflowsPath = makeSmoothPath(data.map((d) => d.inflowsCentavos));
-  const capitalPath = makeSmoothPath(data.map((d) => d.capitalCentavos));
-  const lossesPath = makeSmoothPath(data.map((d) => d.lossesCentavos));
+  const yTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => Math.round(scaleMax * t));
 
-  const inflowsAreaPath =
-    inflowsPath && data.length > 1
-      ? `${inflowsPath} L ${getX(data.length - 1)} ${paddingTop + innerHeight} L ${getX(0)} ${
-          paddingTop + innerHeight
-        } Z`
-      : '';
+  const formatYLabel = (centavos: number) => {
+    const pesos = centavos / 100;
+    if (pesos >= 1000) return `₱${(pesos / 1000).toFixed(pesos % 1000 === 0 ? 0 : 1)}k`;
+    return `₱${Math.round(pesos)}`;
+  };
 
-  const gridSteps = [0, 0.33, 0.66, 1];
-  const selectedItem =
-    selectedIndex !== null && selectedIndex >= 0 && selectedIndex < data.length
-      ? data[selectedIndex]
-      : null;
+  const toggleLine = (line: 'inflows' | 'capital' | 'losses') => {
+    setVisibleLines((prev) => ({ ...prev, [line]: !prev[line] }));
+  };
+
+  const activePoint = selectedIndex !== null ? data[selectedIndex] : null;
+  const inflowsColor = colors.primary;
+  const capitalColor = '#52525B';
+  const lossesColor = colors.danger;
 
   return (
-    <View style={styles.cardWrapper}>
-      {/* Minimal Legend Toggles */}
+    <View
+      style={[
+        styles.container,
+        { backgroundColor: colors.surface, borderColor: colors.border },
+      ]}
+    >
+      {/* Legend Pills */}
       <View style={styles.legendRow}>
-        {(
-          [
-            { key: 'inflows', label: 'Inflows', color: DS.colors.primary },
-            { key: 'capital', label: 'Capital', color: DS.colors.info },
-            { key: 'losses', label: 'Losses', color: DS.colors.danger },
-          ] as const
-        ).map((series) => {
-          const active = visibleLines[series.key];
-          return (
-            <Pressable
-              key={series.key}
-              onPress={() =>
-                setVisibleLines((prev) => ({ ...prev, [series.key]: !prev[series.key] }))
-              }
-              style={[
-                styles.legendPill,
-                active && styles.legendPillActive,
-                !active && { opacity: 0.45 },
-              ]}
-            >
-              <View style={[styles.legendDot, { backgroundColor: series.color }]} />
-              <Text style={[styles.legendText, active && styles.legendTextActive]}>
-                {series.label}
-              </Text>
-            </Pressable>
-          );
-        })}
+        <Pressable
+          onPress={() => toggleLine('inflows')}
+          style={[
+            styles.legendPill,
+            {
+              backgroundColor: visibleLines.inflows
+                ? colors.primarySoft
+                : colors.surfaceSubtle,
+              borderColor: visibleLines.inflows ? colors.activeBorder : 'transparent',
+            },
+          ]}
+        >
+          <View style={[styles.legendBar, { backgroundColor: inflowsColor }]} />
+          <Text
+            style={[
+              styles.legendText,
+              { color: visibleLines.inflows ? colors.primary : colors.inkMuted },
+            ]}
+          >
+            Inflows
+          </Text>
+        </Pressable>
+
+        <Pressable
+          onPress={() => toggleLine('capital')}
+          style={[
+            styles.legendPill,
+            {
+              backgroundColor: colors.surfaceSubtle,
+              borderColor: visibleLines.capital ? colors.borderStrong : 'transparent',
+            },
+          ]}
+        >
+          <View style={[styles.legendBar, { backgroundColor: capitalColor }]} />
+          <Text
+            style={[
+              styles.legendText,
+              { color: visibleLines.capital ? colors.ink : colors.inkMuted },
+            ]}
+          >
+            Restocked
+          </Text>
+        </Pressable>
+
+        <Pressable
+          onPress={() => toggleLine('losses')}
+          style={[
+            styles.legendPill,
+            {
+              backgroundColor: visibleLines.losses
+                ? colors.dangerSoft
+                : colors.surfaceSubtle,
+              borderColor: visibleLines.losses ? '#FECACA' : 'transparent',
+            },
+          ]}
+        >
+          <View style={[styles.legendBar, { backgroundColor: lossesColor }]} />
+          <Text
+            style={[
+              styles.legendText,
+              { color: visibleLines.losses ? colors.danger : colors.inkMuted },
+            ]}
+          >
+            Losses
+          </Text>
+        </Pressable>
       </View>
 
-      {/* Compact Selected Point Tooltip */}
-      {selectedItem && (
-        <View style={styles.tooltipBox}>
+      {/* Active Point Charcoal Floating Tooltip */}
+      {activePoint ? (
+        <View
+          style={[
+            styles.tooltipBox,
+            { backgroundColor: colors.primary },
+          ]}
+        >
           <View style={styles.tooltipHeaderRow}>
-            <Text style={styles.tooltipTitle}>{selectedItem.fullDate}</Text>
+            <Text style={styles.tooltipTitle}>{activePoint.label}</Text>
             <Pressable onPress={() => setSelectedIndex(null)} hitSlop={8}>
-              <FontAwesome name="times" size={12} color="#9CA3AF" />
+              <FontAwesome name="times" size={12} color="#A1A1AA" />
             </Pressable>
           </View>
           <View style={styles.tooltipValuesRow}>
             <View style={styles.tooltipMetric}>
               <Text style={styles.tooltipLabel}>Inflows</Text>
-              <Text style={[styles.tooltipVal, { color: '#34D399' }]}>
-                {formatPHP(selectedItem.inflowsCentavos)}
+              <Text style={[styles.tooltipVal, { color: '#FFFFFF' }]}>
+                {formatPHP(activePoint.inflowsCentavos)}
               </Text>
             </View>
             <View style={styles.tooltipMetric}>
-              <Text style={styles.tooltipLabel}>Capital</Text>
-              <Text style={[styles.tooltipVal, { color: '#60A5FA' }]}>
-                {formatPHP(selectedItem.capitalCentavos)}
+              <Text style={styles.tooltipLabel}>Restocked</Text>
+              <Text style={[styles.tooltipVal, { color: '#CBD5E1' }]}>
+                {formatPHP(activePoint.capitalCentavos)}
               </Text>
             </View>
             <View style={styles.tooltipMetric}>
               <Text style={styles.tooltipLabel}>Losses</Text>
-              <Text style={[styles.tooltipVal, { color: '#F87171' }]}>
-                {formatPHP(selectedItem.lossesCentavos)}
+              <Text style={[styles.tooltipVal, { color: '#FCA5A5' }]}>
+                {formatPHP(activePoint.lossesCentavos)}
               </Text>
             </View>
           </View>
         </View>
-      )}
+      ) : null}
 
-      {/* SVG Canvas */}
+      {/* Chart SVG */}
       <View style={[styles.canvasContainer, { width: chartWidth, height }]}>
         <Svg width={chartWidth} height={height} style={styles.svg}>
           <Defs>
-            <LinearGradient id="inflowsGrad" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={DS.colors.primary} stopOpacity="0.14" />
-              <Stop offset="1" stopColor={DS.colors.primary} stopOpacity="0.0" />
+            <LinearGradient id="blueAreaGrad" x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor={inflowsColor} stopOpacity="0.26" />
+              <Stop offset="1" stopColor={inflowsColor} stopOpacity="0.01" />
             </LinearGradient>
           </Defs>
 
-          {gridSteps.map((step, idx) => {
-            const y = paddingTop + innerHeight - step * innerHeight;
-            const valCentavos = Math.round(step * scaleMax);
-            const formatted =
-              valCentavos >= 100000
-                ? `₱${(valCentavos / 100000).toFixed(0)}k`
-                : `₱${Math.round(valCentavos / 100)}`;
-
+          {/* Horizontal Grid Lines */}
+          {yTicks.map((tick, idx) => {
+            const y = getY(tick);
             return (
               <G key={`grid-${idx}`}>
                 <Line
@@ -205,143 +254,154 @@ export function MultiLineChart({ data, height = 240 }: MultiLineChartProps) {
                   y1={y}
                   x2={chartWidth - paddingRight}
                   y2={y}
-                  stroke={DS.colors.divider}
+                  stroke={colors.divider}
                   strokeWidth={1}
+                  strokeDasharray={idx === 0 ? '' : '4 4'}
                 />
                 <SvgText
                   x={paddingLeft - 8}
                   y={y + 4}
                   fontSize={10}
-                  fill={DS.colors.inkMuted}
+                  fill={colors.inkMuted}
                   textAnchor="end"
                   fontWeight="500"
                 >
-                  {formatted}
+                  {formatYLabel(tick)}
                 </SvgText>
               </G>
             );
           })}
 
-          {visibleLines.inflows && inflowsAreaPath ? (
-            <Path d={inflowsAreaPath} fill="url(#inflowsGrad)" />
+          {/* Selected vertical highlight line */}
+          {selectedIndex !== null ? (
+            <Line
+              x1={getX(selectedIndex)}
+              y1={paddingTop}
+              x2={getX(selectedIndex)}
+              y2={paddingTop + innerHeight}
+              stroke={colors.primary}
+              strokeWidth={1.5}
+              strokeDasharray="4 4"
+            />
           ) : null}
 
-          {visibleLines.capital && capitalPath ? (
+          {/* Inflows Area Fill */}
+          {visibleLines.inflows ? (
+            <Path d={generateAreaPath('inflowsCentavos')} fill="url(#blueAreaGrad)" />
+          ) : null}
+
+          {/* Lines */}
+          {visibleLines.capital ? (
             <Path
-              d={capitalPath}
+              d={generatePath('capitalCentavos')}
+              stroke={capitalColor}
+              strokeWidth={2}
               fill="none"
-              stroke={DS.colors.info}
-              strokeWidth={2.2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          ) : null}
+          {visibleLines.losses ? (
+            <Path
+              d={generatePath('lossesCentavos')}
+              stroke={lossesColor}
+              strokeWidth={2}
+              fill="none"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          ) : null}
+          {visibleLines.inflows ? (
+            <Path
+              d={generatePath('inflowsCentavos')}
+              stroke={inflowsColor}
+              strokeWidth={2.75}
+              fill="none"
               strokeLinecap="round"
               strokeLinejoin="round"
             />
           ) : null}
 
-          {visibleLines.losses && lossesPath ? (
-            <Path
-              d={lossesPath}
-              fill="none"
-              stroke={DS.colors.danger}
-              strokeWidth={2.2}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          ) : null}
-
-          {visibleLines.inflows && inflowsPath ? (
-            <Path
-              d={inflowsPath}
-              fill="none"
-              stroke={DS.colors.primary}
-              strokeWidth={2.5}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          ) : null}
-
+          {/* Data Points */}
           {data.map((d, i) => {
-            const cx = getX(i);
+            const x = getX(i);
             const isSelected = selectedIndex === i;
-
             return (
-              <G key={`point-${i}`}>
-                {isSelected ? (
-                  <Line
-                    x1={cx}
-                    y1={paddingTop}
-                    x2={cx}
-                    y2={paddingTop + innerHeight}
-                    stroke={DS.colors.borderStrong}
-                    strokeWidth={1}
-                    strokeDasharray="3 3"
-                  />
-                ) : null}
-
-                {visibleLines.capital ? (
-                  <Circle
-                    cx={cx}
-                    cy={getY(d.capitalCentavos)}
-                    r={isSelected ? 5 : 3}
-                    fill="#FFFFFF"
-                    stroke={DS.colors.info}
-                    strokeWidth={2}
-                  />
-                ) : null}
-
-                {visibleLines.losses ? (
-                  <Circle
-                    cx={cx}
-                    cy={getY(d.lossesCentavos)}
-                    r={isSelected ? 5 : 3}
-                    fill="#FFFFFF"
-                    stroke={DS.colors.danger}
-                    strokeWidth={2}
-                  />
-                ) : null}
-
+              <G key={`dots-${i}`}>
                 {visibleLines.inflows ? (
                   <Circle
-                    cx={cx}
+                    cx={x}
                     cy={getY(d.inflowsCentavos)}
-                    r={isSelected ? 5 : 3}
-                    fill="#FFFFFF"
-                    stroke={DS.colors.primary}
-                    strokeWidth={2.2}
+                    r={isSelected ? 5.5 : 3}
+                    fill={inflowsColor}
+                    stroke={colors.surface}
+                    strokeWidth={2}
                   />
                 ) : null}
-
-                <SvgText
-                  x={cx}
-                  y={height - 10}
-                  fontSize={10}
-                  fill={isSelected ? DS.colors.ink : DS.colors.inkMuted}
-                  fontWeight={isSelected ? '700' : '500'}
-                  textAnchor="middle"
-                >
-                  {d.label}
-                </SvgText>
+                {visibleLines.capital ? (
+                  <Circle
+                    cx={x}
+                    cy={getY(d.capitalCentavos)}
+                    r={isSelected ? 4.5 : 2.5}
+                    fill={capitalColor}
+                    stroke={colors.surface}
+                    strokeWidth={1.5}
+                  />
+                ) : null}
+                {visibleLines.losses && d.lossesCentavos > 0 ? (
+                  <Circle
+                    cx={x}
+                    cy={getY(d.lossesCentavos)}
+                    r={isSelected ? 4.5 : 2.5}
+                    fill={lossesColor}
+                    stroke={colors.surface}
+                    strokeWidth={1.5}
+                  />
+                ) : null}
               </G>
+            );
+          })}
+
+          {/* X-Axis Labels */}
+          {data.map((d, i) => {
+            const step = data.length > 7 ? Math.ceil(data.length / 6) : 1;
+            if (i % step !== 0 && i !== data.length - 1) return null;
+            return (
+              <SvgText
+                key={`x-${i}`}
+                x={getX(i)}
+                y={height - 10}
+                fontSize={10}
+                fill={selectedIndex === i ? colors.primary : colors.inkMuted}
+                textAnchor="middle"
+                fontWeight={selectedIndex === i ? '700' : '500'}
+              >
+                {d.label}
+              </SvgText>
             );
           })}
         </Svg>
 
+        {/* Interactive Touch Targets */}
         {data.map((d, i) => {
-          const cx = getX(i);
-          const colWidth = innerWidth / (data.length || 1);
+          const colWidth = innerWidth / Math.max(1, data.length - 1);
+          const left =
+            data.length <= 1
+              ? paddingLeft
+              : Math.max(0, getX(i) - colWidth / 2);
           return (
             <Pressable
-              key={`touch-col-${i}`}
-              onPress={() => setSelectedIndex(i === selectedIndex ? null : i)}
+              key={`touch-${i}`}
+              onPress={() => setSelectedIndex((prev) => (prev === i ? null : i))}
               style={[
                 styles.touchColumn,
                 {
-                  left: cx - colWidth / 2,
-                  top: paddingTop,
-                  width: colWidth,
-                  height: innerHeight + 20,
+                  left,
+                  width: Math.max(24, colWidth),
+                  top: 0,
+                  height,
                 },
               ]}
-              accessibilityLabel={`Select ${d.label}`}
             />
           );
         })}
@@ -351,18 +411,19 @@ export function MultiLineChart({ data, height = 240 }: MultiLineChartProps) {
 }
 
 const styles = StyleSheet.create({
-  cardWrapper: {
-    ...DS.card,
+  container: {
+    borderRadius: 18,
+    borderWidth: 1,
     padding: 16,
+    ...DS.subtleShadow,
   },
   emptyContainer: {
-    ...DS.card,
+    borderRadius: 18,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 24,
   },
   emptyText: {
-    color: DS.colors.inkMuted,
     fontSize: 13,
     fontWeight: '500',
   },
@@ -375,37 +436,23 @@ const styles = StyleSheet.create({
   legendPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: DS.colors.surfaceSubtle,
     borderWidth: 1,
-    borderColor: 'transparent',
-    paddingHorizontal: 10,
+    paddingHorizontal: 11,
     paddingVertical: 5,
     borderRadius: DS.radius.full,
   },
-  legendPillActive: {
-    backgroundColor: DS.colors.surface,
-    borderColor: DS.colors.border,
-  },
-  legendDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
+  legendBar: {
+    width: 10,
+    height: 3,
+    borderRadius: 2,
     marginRight: 6,
   },
   legendText: {
     fontSize: 12,
-    fontWeight: '500',
-    color: DS.colors.inkSecondary,
-  },
-  legendTextActive: {
-    color: DS.colors.ink,
     fontWeight: '600',
   },
   tooltipBox: {
-    backgroundColor: DS.colors.surfaceSubtle,
-    borderWidth: 1,
-    borderColor: DS.colors.activeBorder,
-    borderRadius: 10,
+    borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
     marginBottom: 12,
@@ -417,14 +464,14 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   tooltipTitle: {
-    color: DS.colors.ink,
+    color: '#FAFAFA',
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   tooltipValuesRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    gap: 12,
+    gap: 10,
   },
   tooltipMetric: {
     flex: 1,
@@ -432,12 +479,12 @@ const styles = StyleSheet.create({
   tooltipLabel: {
     fontSize: 10,
     fontWeight: '500',
-    color: DS.colors.inkSecondary,
+    color: '#A1A1AA',
     marginBottom: 2,
   },
   tooltipVal: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontSize: 12,
+    fontWeight: '700',
   },
   canvasContainer: {
     position: 'relative',

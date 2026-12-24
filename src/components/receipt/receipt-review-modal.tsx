@@ -2,7 +2,6 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
-  Modal,
   ScrollView,
   TextInput,
   Pressable,
@@ -10,10 +9,14 @@ import {
   StyleSheet,
   Platform,
 } from 'react-native';
+import { AppModal } from '@/components/ui/app-modal';
 import { FontAwesome5, Ionicons } from '@expo/vector-icons';
 import { useToast } from '@/components/ui/toast';
+import { useAppSettings } from '@/components/settings/app-settings-provider';
+import { type ThemeColors } from '@/constants/design-system';
 import { CornerRibbon } from '@/components/ui/corner-ribbon';
 import { FilterChips } from '@/components/ui/filter-chips';
+import { AnimatedProgressBar } from '@/components/ui/progress-bar';
 import { Pagination } from '@/components/ui/pagination';
 import { ProductRepository } from '@/database/repositories/product-repository';
 import { formatPHP, pesosToCentavos } from '@/utils/currency';
@@ -85,6 +88,9 @@ export function ReceiptReviewModal({
   activeItemId,
   existingProducts,
 }: ReceiptReviewModalProps) {
+  const { colors } = useAppSettings();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   const toast = useToast();
   const [items, setItems] = useState<ScannedReceiptItem[]>(() =>
     scanResult?.items ? JSON.parse(JSON.stringify(scanResult.items)) : []
@@ -93,6 +99,13 @@ export function ReceiptReviewModal({
   const [page, setPage] = useState(1);
   const [searchQuery, setSearchQuery] = useState('');
   const [isSavingAll, setIsSavingAll] = useState(false);
+  const [saveProgress, setSaveProgress] = useState<{
+    current: number;
+    total: number;
+    currentName: string;
+    created: number;
+    restocked: number;
+  } | null>(null);
   const [fetchedProducts, setFetchedProducts] = useState<Product[]>([]);
   const [focusedNameItemId, setFocusedNameItemId] = useState<string | null>(null);
 
@@ -190,11 +203,26 @@ export function ReceiptReviewModal({
 
     try {
       setIsSavingAll(true);
+      setSaveProgress({
+        current: 0,
+        total: items.length,
+        currentName: 'Loading current inventory...',
+        created: 0,
+        restocked: 0,
+      });
       const workingInventory = await ProductRepository.getAll({ status: 'active' });
       let createdCount = 0;
       let restockedCount = 0;
 
-      for (const item of items) {
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        setSaveProgress({
+          current: i,
+          total: items.length,
+          currentName: item.name.trim(),
+          created: createdCount,
+          restocked: restockedCount,
+        });
         const matched = findMatchingProduct(item, workingInventory);
         if (matched) {
           await ProductRepository.update(matched.id, {
@@ -229,6 +257,13 @@ export function ReceiptReviewModal({
           workingInventory.unshift(created);
           createdCount++;
         }
+        setSaveProgress({
+          current: i + 1,
+          total: items.length,
+          currentName: item.name.trim(),
+          created: createdCount,
+          restocked: restockedCount,
+        });
       }
 
       const parts: string[] = [];
@@ -245,17 +280,18 @@ export function ReceiptReviewModal({
       toast.error('Save Failed', err instanceof Error ? err.message : 'Failed to import products.');
     } finally {
       setIsSavingAll(false);
+      setSaveProgress(null);
     }
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent={false} onRequestClose={onClose}>
+    <AppModal visible={visible} animationType="slide" transparent={false} onRequestClose={onClose}>
       <View style={styles.container}>
         {/* Top Header Bar */}
         <View style={styles.header}>
           <View style={{ flex: 1 }}>
             <View style={styles.aiBadge}>
-              <FontAwesome5 name="robot" size={11} color="#059669" />
+              <FontAwesome5 name="robot" size={11} color={colors.primary} />
               <Text style={styles.aiBadgeText}>AI RECEIPT SCANNER</Text>
             </View>
             <Text style={styles.headerTitle}>Review Scanned Receipt</Text>
@@ -268,7 +304,7 @@ export function ReceiptReviewModal({
           <Pressable onPress={onClose} style={styles.closeButton}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <Text style={styles.backToFormText}>Back to Form</Text>
-              <Ionicons name="close" size={20} color="#64748b" />
+              <Ionicons name="close" size={20} color={colors.inkMuted} />
             </View>
           </Pressable>
         </View>
@@ -276,7 +312,7 @@ export function ReceiptReviewModal({
         {/* Info Banner */}
         <View style={styles.infoBanner}>
           <View style={styles.infoBannerRow}>
-            <FontAwesome5 name="receipt" size={16} color="#059669" />
+            <FontAwesome5 name="receipt" size={16} color={colors.primary} />
             <Text style={styles.infoBannerText}>
               Review items, quantities, and selling prices. You can edit any field or fill the main form with 1 item.
             </Text>
@@ -296,7 +332,7 @@ export function ReceiptReviewModal({
             <FontAwesome5
               name="search"
               size={13}
-              color="#94a3b8"
+              color={colors.inkMuted}
               style={{ marginRight: 8 }}
             />
             <TextInput
@@ -306,7 +342,7 @@ export function ReceiptReviewModal({
                 setPage(1);
               }}
               placeholder="Search scanned items, category, or restock/new..."
-              placeholderTextColor="#94a3b8"
+              placeholderTextColor={colors.inkMuted}
               style={styles.searchInput}
               returnKeyType="search"
               autoCorrect={false}
@@ -319,7 +355,7 @@ export function ReceiptReviewModal({
                 }}
                 hitSlop={8}
               >
-                <FontAwesome5 name="times-circle" size={14} color="#94a3b8" />
+                <FontAwesome5 name="times-circle" size={14} color={colors.inkMuted} />
               </Pressable>
             ) : null}
           </View>
@@ -339,7 +375,7 @@ export function ReceiptReviewModal({
         >
           {items.length > 0 && filteredItems.length === 0 ? (
             <View style={styles.emptySearchCard}>
-              <FontAwesome5 name="search" size={20} color="#94a3b8" style={{ marginBottom: 8 }} />
+              <FontAwesome5 name="search" size={20} color={colors.inkMuted} style={{ marginBottom: 8 }} />
               <Text style={styles.emptySearchTitle}>No matching items</Text>
               <Text style={styles.emptySearchSub}>
                 No scanned receipt items match &quot;{searchQuery.trim()}&quot;.
@@ -393,7 +429,7 @@ export function ReceiptReviewModal({
                       <Text style={styles.fieldLabel}>Product Name</Text>
                       {isActive && (
                         <View style={styles.activeBadge}>
-                          <FontAwesome5 name="check-circle" size={9} color="#059669" />
+                          <FontAwesome5 name="check-circle" size={9} color={colors.primary} />
                           <Text style={styles.activeBadgeText}>Loaded in Form</Text>
                         </View>
                       )}
@@ -412,7 +448,7 @@ export function ReceiptReviewModal({
                         updateItem(item.id, { name: val });
                       }}
                       placeholder="Product name"
-                      placeholderTextColor="#94a3b8"
+                      placeholderTextColor={colors.inkMuted}
                     />
                   </View>
                   <Pressable
@@ -426,7 +462,7 @@ export function ReceiptReviewModal({
 
                 {matchedProduct ? (
                   <View style={styles.restockInfoRow}>
-                    <FontAwesome5 name="sync-alt" size={10} color="#2563EB" />
+                    <FontAwesome5 name="sync-alt" size={10} color={colors.primary} />
                     <Text style={styles.restockInfoText} numberOfLines={1}>
                       Matches existing · Stock: {matchedProduct.stock_quantity} →{' '}
                       {matchedProduct.stock_quantity + Math.max(1, item.quantity || 1)}{' '}
@@ -453,7 +489,7 @@ export function ReceiptReviewModal({
                         style={({ pressed }) => [
                           styles.suggestionRow,
                           sIdx < suggestions.length - 1 && styles.suggestionDivider,
-                          pressed && { backgroundColor: '#F3F4F6' },
+                          pressed && { backgroundColor: colors.surfaceSubtle },
                         ]}
                       >
                         <View style={{ flex: 1, marginRight: 8 }}>
@@ -606,14 +642,31 @@ export function ReceiptReviewModal({
 
         {/* Footer with Batch Save */}
         <View style={styles.footer}>
-          <View style={styles.footerSummary}>
-            <Text style={styles.footerItemsCount}>
-              {matchCounts.create} New · {matchCounts.restock} Restock
-            </Text>
-            <Text style={styles.footerTotalCost}>
-              Total Cost: ₱{calculateTotalCost().toFixed(2)}
-            </Text>
-          </View>
+          {saveProgress ? (
+            <View style={styles.batchProgressBox}>
+              <AnimatedProgressBar
+                progress={
+                  saveProgress.total > 0
+                    ? (saveProgress.current / saveProgress.total) * 100
+                    : 0
+                }
+                label={`Saving ${Math.min(saveProgress.current + 1, saveProgress.total)} of ${saveProgress.total}`}
+                sublabel={`${saveProgress.currentName} · ${saveProgress.created} new, ${saveProgress.restocked} restocked`}
+                height={12}
+                fillColor="#2563EB"
+                trackColor="#E2E8F0"
+              />
+            </View>
+          ) : (
+            <View style={styles.footerSummary}>
+              <Text style={styles.footerItemsCount}>
+                {matchCounts.create} New · {matchCounts.restock} Restock
+              </Text>
+              <Text style={[styles.footerTotalCost, { color: colors.primary }]}>
+                Total Cost: ₱{calculateTotalCost().toFixed(2)}
+              </Text>
+            </View>
+          )}
 
           <View style={styles.footerButtonsRow}>
             <Pressable
@@ -621,11 +674,17 @@ export function ReceiptReviewModal({
               disabled={isSavingAll || items.length === 0}
               style={[
                 styles.batchSaveButton,
+                { backgroundColor: colors.primary, shadowColor: '#2563EB' },
                 (isSavingAll || items.length === 0) && styles.batchSaveButtonDisabled,
               ]}
             >
               {isSavingAll ? (
-                <ActivityIndicator color="#ffffff" size="small" />
+                <>
+                  <ActivityIndicator color="#ffffff" size="small" />
+                  <Text style={styles.batchSaveButtonText}>
+                    Saving {saveProgress?.current ?? 0}/{saveProgress?.total ?? items.length}...
+                  </Text>
+                </>
               ) : (
                 <>
                   <FontAwesome5 name="layer-group" size={14} color="#ffffff" />
@@ -638,14 +697,14 @@ export function ReceiptReviewModal({
           </View>
         </View>
       </View>
-    </Modal>
+    </AppModal>
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8fafc',
+    backgroundColor: colors.bg,
   },
   header: {
     flexDirection: 'row',
@@ -654,15 +713,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: Platform.OS === 'ios' ? 48 : 16,
     paddingBottom: 14,
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.surface,
     borderBottomWidth: 1,
-    borderBottomColor: '#e2e8f0',
+    borderBottomColor: colors.border,
   },
   aiBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: '#ecfdf5',
+    backgroundColor: colors.successSoft,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
@@ -672,17 +731,17 @@ const styles = StyleSheet.create({
   aiBadgeText: {
     fontSize: 10,
     fontWeight: '800',
-    color: '#059669',
+    color: colors.primary,
     letterSpacing: 0.5,
   },
   headerTitle: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#0f172a',
+    color: colors.ink,
   },
   headerSub: {
     fontSize: 12,
-    color: '#64748b',
+    color: colors.inkMuted,
     fontWeight: '500',
     marginTop: 2,
   },
@@ -690,20 +749,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 8,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: colors.surfaceSubtle,
   },
   backToFormText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#475569',
+    color: colors.inkSecondary,
   },
   itemCardActive: {
-    borderColor: '#059669',
+    borderColor: colors.primary,
     borderWidth: 2,
     backgroundColor: '#f0fdf4',
   },
   itemIndexBadgeActive: {
-    backgroundColor: '#059669',
+    backgroundColor: colors.primary,
   },
   itemIndexTextActive: {
     color: '#ffffff',
@@ -712,25 +771,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#d1fae5',
+    backgroundColor: colors.successSoft,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
     borderWidth: 1,
-    borderColor: '#6ee7b7',
+    borderColor: colors.activeBorder,
   },
   activeBadgeText: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#065f46',
+    color: colors.success,
   },
   nameInputActive: {
-    borderColor: '#059669',
-    backgroundColor: '#ffffff',
+    borderColor: colors.primary,
+    backgroundColor: colors.surface,
   },
   applySingleButtonActive: {
-    backgroundColor: '#059669',
-    borderColor: '#059669',
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
   applySingleButtonTextActive: {
     color: '#ffffff',
@@ -761,32 +820,32 @@ const styles = StyleSheet.create({
   },
   receiptSummaryLabel: {
     fontSize: 12,
-    color: '#15803d',
+    color: colors.success,
     fontWeight: '600',
   },
   receiptSummaryValue: {
     fontSize: 14,
-    color: '#15803d',
+    color: colors.success,
     fontWeight: '800',
   },
   receiptSummaryCount: {
     fontSize: 12,
-    color: '#64748b',
+    color: colors.inkMuted,
   },
   scroll: {
     flex: 1,
   },
   searchSection: {
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.surface,
     borderBottomWidth: 1,
-    borderBottomColor: '#e2e8f0',
+    borderBottomColor: colors.border,
     paddingHorizontal: 14,
     paddingVertical: 10,
   },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f1f5f9',
+    backgroundColor: colors.surfaceSubtle,
     borderRadius: 10,
     paddingHorizontal: 12,
     height: 40,
@@ -794,21 +853,21 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     fontSize: 14,
-    color: '#0f172a',
+    color: colors.ink,
     paddingVertical: 0,
   },
   searchCountText: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#64748b',
+    color: colors.inkMuted,
     marginTop: 6,
     marginLeft: 2,
   },
   emptySearchCard: {
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.surface,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: colors.border,
     padding: 28,
     alignItems: 'center',
     marginTop: 8,
@@ -816,19 +875,19 @@ const styles = StyleSheet.create({
   emptySearchTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#0f172a',
+    color: colors.ink,
     marginBottom: 4,
   },
   emptySearchSub: {
     fontSize: 13,
-    color: '#64748b',
+    color: colors.inkMuted,
     textAlign: 'center',
     marginBottom: 14,
   },
   clearSearchBtn: {
-    backgroundColor: '#E5E7EB',
+    backgroundColor: colors.border,
     borderWidth: 1,
-    borderColor: '#D1D5DB',
+    borderColor: colors.borderStrong,
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 8,
@@ -836,7 +895,7 @@ const styles = StyleSheet.create({
   clearSearchBtnText: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#111827',
+    color: colors.ink,
   },
   scrollContent: {
     padding: 14,
@@ -845,11 +904,11 @@ const styles = StyleSheet.create({
   },
   itemCard: {
     position: 'relative',
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.surface,
     borderRadius: 14,
     padding: 14,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: colors.border,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.05,
@@ -869,35 +928,35 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 8,
-    backgroundColor: '#EFF6FF',
+    backgroundColor: colors.primarySoft,
     borderWidth: 1,
-    borderColor: '#BFDBFE',
+    borderColor: colors.activeBorder,
   },
   restockInfoText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#1D4ED8',
+    color: colors.primaryDark,
     flex: 1,
   },
   suggestionsBox: {
     marginTop: 8,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
-    backgroundColor: '#FFFFFF',
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
     overflow: 'hidden',
   },
   suggestionsTitle: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#6B7280',
+    color: colors.inkMuted,
     textTransform: 'uppercase',
     letterSpacing: 0.4,
     paddingHorizontal: 10,
     paddingVertical: 6,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: colors.bg,
     borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
+    borderBottomColor: colors.border,
   },
   suggestionRow: {
     flexDirection: 'row',
@@ -908,22 +967,22 @@ const styles = StyleSheet.create({
   },
   suggestionDivider: {
     borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
+    borderBottomColor: colors.divider,
   },
   suggestionName: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#111827',
+    color: colors.ink,
   },
   suggestionMeta: {
     fontSize: 11,
-    color: '#6B7280',
+    color: colors.inkMuted,
     marginTop: 1,
   },
   suggestionPill: {
-    backgroundColor: '#EFF6FF',
+    backgroundColor: colors.primarySoft,
     borderWidth: 1,
-    borderColor: '#BFDBFE',
+    borderColor: colors.activeBorder,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 999,
@@ -931,13 +990,13 @@ const styles = StyleSheet.create({
   suggestionPillText: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#2563EB',
+    color: colors.primary,
   },
   itemIndexBadge: {
     width: 26,
     height: 26,
     borderRadius: 13,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: colors.surfaceSubtle,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 14,
@@ -945,30 +1004,30 @@ const styles = StyleSheet.create({
   itemIndexText: {
     fontSize: 12,
     fontWeight: '800',
-    color: '#475569',
+    color: colors.inkSecondary,
   },
   fieldLabel: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#64748b',
+    color: colors.inkMuted,
     textTransform: 'uppercase',
     marginBottom: 4,
   },
   nameInput: {
-    backgroundColor: '#f8fafc',
+    backgroundColor: colors.bg,
     borderWidth: 1,
-    borderColor: '#cbd5e1',
+    borderColor: colors.borderStrong,
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 7,
     fontSize: 14,
-    color: '#0f172a',
+    color: colors.ink,
     fontWeight: '600',
   },
   deleteButton: {
     padding: 8,
     borderRadius: 8,
-    backgroundColor: '#fef2f2',
+    backgroundColor: colors.dangerSoft,
     marginTop: 14,
   },
   columnsRow: {
@@ -981,20 +1040,20 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   input: {
-    backgroundColor: '#f8fafc',
+    backgroundColor: colors.bg,
     borderWidth: 1,
-    borderColor: '#cbd5e1',
+    borderColor: colors.borderStrong,
     borderRadius: 8,
     paddingHorizontal: 8,
     paddingVertical: 6,
     fontSize: 14,
-    color: '#0f172a',
+    color: colors.ink,
     fontWeight: '600',
   },
   sellingInput: {
     borderColor: '#10b981',
-    backgroundColor: '#ecfdf5',
-    color: '#065f46',
+    backgroundColor: colors.successSoft,
+    color: colors.success,
     fontWeight: '700',
   },
   labelWithMarginRow: {
@@ -1005,7 +1064,7 @@ const styles = StyleSheet.create({
   marginBadge: {
     fontSize: 10,
     fontWeight: '800',
-    color: '#059669',
+    color: colors.primary,
   },
   negativeMargin: {
     color: '#ef4444',
@@ -1013,42 +1072,42 @@ const styles = StyleSheet.create({
   qtyContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f8fafc',
+    backgroundColor: colors.bg,
     borderWidth: 1,
-    borderColor: '#cbd5e1',
+    borderColor: colors.borderStrong,
     borderRadius: 8,
     overflow: 'hidden',
   },
   qtyButton: {
     paddingHorizontal: 8,
     paddingVertical: 6,
-    backgroundColor: '#e2e8f0',
+    backgroundColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
   qtyButtonText: {
     fontSize: 14,
     fontWeight: '800',
-    color: '#334155',
+    color: colors.inkSecondary,
   },
   qtyInput: {
     flex: 1,
     textAlign: 'center',
     fontSize: 14,
     fontWeight: '700',
-    color: '#0f172a',
+    color: colors.ink,
     paddingVertical: 4,
   },
   tagsContainer: {
     marginTop: 10,
     paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: '#f1f5f9',
+    borderTopColor: colors.divider,
   },
   chipSectionLabel: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#64748b',
+    color: colors.inkMuted,
     marginRight: 2,
   },
   cardFooterRow: {
@@ -1063,7 +1122,7 @@ const styles = StyleSheet.create({
   subtotalText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#64748b',
+    color: colors.inkMuted,
   },
   applySingleButton: {
     flexDirection: 'row',
@@ -1072,19 +1131,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 6,
-    backgroundColor: '#ecfdf5',
+    backgroundColor: colors.successSoft,
     borderWidth: 1,
-    borderColor: '#a7f3d0',
+    borderColor: colors.activeBorder,
   },
   applySingleButtonText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#059669',
+    color: colors.primary,
   },
   footer: {
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.surface,
     borderTopWidth: 1,
-    borderTopColor: '#e2e8f0',
+    borderTopColor: colors.border,
     padding: 14,
     paddingBottom: Platform.OS === 'ios' ? 28 : 14,
   },
@@ -1097,12 +1156,12 @@ const styles = StyleSheet.create({
   footerItemsCount: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#334155',
+    color: colors.inkSecondary,
   },
   footerTotalCost: {
     fontSize: 15,
     fontWeight: '800',
-    color: '#059669',
+    color: colors.primary,
   },
   footerButtonsRow: {
     flexDirection: 'row',
@@ -1111,7 +1170,7 @@ const styles = StyleSheet.create({
   batchSaveButton: {
     flex: 1,
     flexDirection: 'row',
-    backgroundColor: '#059669',
+    backgroundColor: colors.primary,
     borderRadius: 12,
     paddingVertical: 14,
     alignItems: 'center',
@@ -1126,6 +1185,14 @@ const styles = StyleSheet.create({
   batchSaveButtonDisabled: {
     backgroundColor: '#94a3b8',
     shadowOpacity: 0,
+  },
+  batchProgressBox: {
+    marginBottom: 12,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: colors.bg,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   batchSaveButtonText: {
     color: '#ffffff',

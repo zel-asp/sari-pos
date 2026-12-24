@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { Animated, type StyleProp, type ViewStyle, StyleSheet, Platform } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Animated, type StyleProp, type ViewStyle, Platform } from 'react-native';
+import { useAppSettings } from '@/components/settings/app-settings-provider';
 
 export interface SkeletonProps {
   width?: number | `${number}%` | 'auto';
@@ -14,22 +15,23 @@ export function Skeleton({
   borderRadius = 6,
   style,
 }: SkeletonProps) {
-  const [opacity] = useState(() => new Animated.Value(0.35));
+  const { colors } = useAppSettings();
+  const [opacity] = useState(() => new Animated.Value(0.45));
 
   useEffect(() => {
     const pulse = Animated.loop(
       Animated.sequence([
         Animated.timing(opacity, {
-          toValue: 0.85,
+          toValue: 0.9,
           duration: 750,
           useNativeDriver: Platform.OS !== 'web',
         }),
         Animated.timing(opacity, {
-          toValue: 0.35,
+          toValue: 0.45,
           duration: 750,
           useNativeDriver: Platform.OS !== 'web',
         }),
-      ])
+      ]),
     );
 
     pulse.start();
@@ -42,8 +44,8 @@ export function Skeleton({
   return (
     <Animated.View
       style={[
-        styles.skeleton,
         {
+          backgroundColor: colors.surfaceSubtle,
           width: width as any,
           height: height as any,
           borderRadius,
@@ -54,9 +56,3 @@ export function Skeleton({
     />
   );
 }
-
-const styles = StyleSheet.create({
-  skeleton: {
-    backgroundColor: '#E5E7EB',
-  },
-});

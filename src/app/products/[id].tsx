@@ -5,15 +5,17 @@ import {
   TextInput,
   ScrollView,
   Pressable,
-  Modal,
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   StyleSheet,
 } from 'react-native';
+import { AppModal } from '@/components/ui/app-modal';
 import { useLocalSearchParams, router, Stack } from 'expo-router';
 import { FontAwesome5, FontAwesome } from '@expo/vector-icons';
 import { useToast } from '@/components/ui/toast';
+import { useAppSettings } from '@/components/settings/app-settings-provider';
+import { type ThemeColors } from '@/constants/design-system';
 import { AppButton } from '@/components/ui/app-button';
 import { BarcodeScannerModal } from '@/components/camera/barcode-scanner-modal';
 import { Pagination } from '@/components/ui/pagination';
@@ -32,6 +34,9 @@ interface EditFormProps {
 }
 
 function ProductEditForm({ product, onSave, onCancel }: EditFormProps) {
+  const { colors } = useAppSettings();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   const [name, setName] = useState(product.name);
   const [barcode, setBarcode] = useState(product.barcode || '');
   const [category, setCategory] = useState(product.category);
@@ -93,7 +98,7 @@ function ProductEditForm({ product, onSave, onCancel }: EditFormProps) {
             value={barcode}
             onChangeText={setBarcode}
             placeholder="e.g. 4800016644819"
-            placeholderTextColor="#94a3b8"
+            placeholderTextColor={colors.inkMuted}
             keyboardType="number-pad"
             style={[styles.input, styles.monoInput, styles.barcodeInput]}
           />
@@ -108,7 +113,7 @@ function ProductEditForm({ product, onSave, onCancel }: EditFormProps) {
         {barcode ? (
           <View style={styles.scannedNoticeRow}>
             <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-              <FontAwesome5 name="check-circle" size={11} color="#059669" style={{ marginRight: 5 }} />
+              <FontAwesome5 name="check-circle" size={11} color={colors.primary} style={{ marginRight: 5 }} />
               <Text style={styles.scannedNoticeText} numberOfLines={1}>
                 Code: {barcode}
               </Text>
@@ -202,6 +207,9 @@ function ProductEditForm({ product, onSave, onCancel }: EditFormProps) {
 }
 
 export default function ProductDetailScreen() {
+  const { colors } = useAppSettings();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   const { id } = useLocalSearchParams<{ id: string }>();
   const productId = id ? parseInt(id, 10) : null;
   const { product, stockMovements, loading, error, update, adjustStock, archive } = useProduct(productId);
@@ -229,7 +237,7 @@ export default function ProductDetailScreen() {
   if (loading) {
     return (
       <View style={styles.centered}>
-        <ActivityIndicator size="large" color="#059669" />
+        <ActivityIndicator size="large" color={colors.primary} />
         <Text style={styles.loadingText}>Loading product...</Text>
       </View>
     );
@@ -239,7 +247,7 @@ export default function ProductDetailScreen() {
     return (
       <View style={styles.centered}>
         <View style={styles.notFoundCircle}>
-          <FontAwesome5 name="exclamation-circle" size={24} color="#e11d48" />
+          <FontAwesome5 name="exclamation-circle" size={24} color={colors.danger} />
         </View>
         <Text style={styles.notFoundTitle}>Product Not Found</Text>
         <Text style={styles.notFoundSubtitle}>{error || 'This product does not exist.'}</Text>
@@ -329,7 +337,7 @@ export default function ProductDetailScreen() {
                 </View>
                 {product.barcode ? (
                   <View style={styles.barcodeBadge}>
-                    <FontAwesome name="barcode" size={11} color="#64748b" style={{ marginRight: 4 }} />
+                    <FontAwesome name="barcode" size={11} color={colors.inkMuted} style={{ marginRight: 4 }} />
                     <Text style={styles.barcodeBadgeText}>{product.barcode}</Text>
                   </View>
                 ) : null}
@@ -385,7 +393,7 @@ export default function ProductDetailScreen() {
             }}
             style={styles.adjustActionBtn}
           >
-            <FontAwesome5 name="sliders-h" size={12} color="#111827" style={{ marginRight: 6 }} />
+            <FontAwesome5 name="sliders-h" size={12} color={colors.ink} style={{ marginRight: 6 }} />
             <Text style={styles.adjustActionText}>Adjust Stock</Text>
           </Pressable>
         </View>
@@ -394,14 +402,14 @@ export default function ProductDetailScreen() {
         <View style={styles.card}>
           <View style={styles.rowBetween}>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <FontAwesome5 name="info-circle" size={13} color="#64748b" style={{ marginRight: 6 }} />
+              <FontAwesome5 name="info-circle" size={13} color={colors.inkMuted} style={{ marginRight: 6 }} />
               <Text style={styles.cardTitle}>Product Information</Text>
             </View>
             <Pressable
               onPress={() => setIsEditing(!isEditing)}
               style={styles.editToggleBtn}
             >
-              <FontAwesome name={isEditing ? 'times' : 'pencil'} size={11} color="#475569" style={{ marginRight: 4 }} />
+              <FontAwesome name={isEditing ? 'times' : 'pencil'} size={11} color={colors.inkSecondary} style={{ marginRight: 4 }} />
               <Text style={styles.editToggleText}>
                 {isEditing ? 'Cancel Edit' : 'Edit Details'}
               </Text>
@@ -429,13 +437,13 @@ export default function ProductDetailScreen() {
               </View>
               <View style={styles.infoRow}>
                 <Text style={styles.infoLabel}>Selling Price</Text>
-                <Text style={[styles.infoValue, { color: '#047857', fontWeight: '800' }]}>
+                <Text style={[styles.infoValue, { color: colors.primaryDark, fontWeight: '800' }]}>
                   {formatPHP(product.selling_price)}
                 </Text>
               </View>
               <View style={styles.infoRow}>
                 <Text style={styles.infoLabel}>Estimated Profit / Unit</Text>
-                <Text style={[styles.infoValue, { color: '#047857', fontWeight: '800' }]}>
+                <Text style={[styles.infoValue, { color: colors.primaryDark, fontWeight: '800' }]}>
                   {formatPHP(product.selling_price - product.cost_price)}
                 </Text>
               </View>
@@ -469,7 +477,7 @@ export default function ProductDetailScreen() {
         {/* Stock Movement History Audit */}
         <View style={styles.card}>
           <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
-            <FontAwesome5 name="history" size={13} color="#64748b" style={{ marginRight: 6 }} />
+            <FontAwesome5 name="history" size={13} color={colors.inkMuted} style={{ marginRight: 6 }} />
             <Text style={styles.cardTitle}>Stock Movement History</Text>
           </View>
           {stockMovements.length === 0 ? (
@@ -495,7 +503,7 @@ export default function ProductDetailScreen() {
                             : 'exchange-alt'
                         }
                         size={11}
-                        color="#64748b"
+                        color={colors.inkMuted}
                         style={{ marginRight: 6 }}
                       />
                       <Text style={styles.movementType}>{m.movement_type}</Text>
@@ -513,8 +521,8 @@ export default function ProductDetailScreen() {
                   <View style={styles.movementFooter}>
                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                       <Text style={styles.stockTrack}>Stock: {m.previous_quantity}</Text>
-                      <FontAwesome5 name="arrow-right" size={8} color="#94a3b8" style={{ marginHorizontal: 4 }} />
-                      <Text style={[styles.stockTrack, { color: '#334155', fontWeight: '700' }]}>
+                      <FontAwesome5 name="arrow-right" size={8} color={colors.inkMuted} style={{ marginHorizontal: 4 }} />
+                      <Text style={[styles.stockTrack, { color: colors.inkSecondary, fontWeight: '700' }]}>
                         {m.new_quantity}
                       </Text>
                     </View>
@@ -540,13 +548,13 @@ export default function ProductDetailScreen() {
           onPress={() => setShowArchiveModal(true)}
           style={styles.archiveButton}
         >
-          <FontAwesome5 name="archive" size={13} color="#DC2626" style={{ marginRight: 6 }} />
+          <FontAwesome5 name="archive" size={13} color={colors.danger} style={{ marginRight: 6 }} />
           <Text style={styles.archiveButtonText}>Archive Product</Text>
         </Pressable>
       </ScrollView>
 
       {/* Stock Adjustment Modal */}
-      <Modal visible={showAdjustModal} transparent animationType="slide">
+      <AppModal visible={showAdjustModal} transparent animationType="slide">
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.modalOverlay}
@@ -557,7 +565,7 @@ export default function ProductDetailScreen() {
                 {adjustType === 'restock' ? 'Restock Product' : 'Adjust Stock Quantity'}
               </Text>
               <Pressable onPress={() => setShowAdjustModal(false)} style={{ padding: 4 }}>
-                <FontAwesome name="times" size={16} color="#64748b" />
+                <FontAwesome name="times" size={16} color={colors.inkMuted} />
               </Pressable>
             </View>
             <Text style={styles.modalSubtitle}>
@@ -619,17 +627,17 @@ export default function ProductDetailScreen() {
                     ? 'e.g. -1, -2, -5 (maximum -1)'
                     : 'e.g. 10 or -2'
                 }
-                placeholderTextColor="#94a3b8"
+                placeholderTextColor={colors.inkMuted}
                 keyboardType="numbers-and-punctuation"
                 style={[styles.input, { fontWeight: '700', fontSize: 16 }]}
               />
               {adjustType === 'restock' && (
-                <Text style={{ fontSize: 12, color: '#059669', marginTop: 4, fontWeight: '600' }}>
+                <Text style={{ fontSize: 12, color: colors.primary, marginTop: 4, fontWeight: '600' }}>
                   ✓ Restock must be at least 1 (positive number) to add stock.
                 </Text>
               )}
               {adjustType === 'damage' && (
-                <Text style={{ fontSize: 12, color: '#e11d48', marginTop: 4, fontWeight: '600' }}>
+                <Text style={{ fontSize: 12, color: colors.danger, marginTop: 4, fontWeight: '600' }}>
                   ⚠ Damage must be at most -1 (e.g. -1, -2) to deduct stock.
                 </Text>
               )}
@@ -642,7 +650,7 @@ export default function ProductDetailScreen() {
                 value={adjustReason}
                 onChangeText={setAdjustReason}
                 placeholder="e.g. Bought from wholesale supplier"
-                placeholderTextColor="#94a3b8"
+                placeholderTextColor={colors.inkMuted}
                 style={styles.input}
               />
             </View>
@@ -668,10 +676,10 @@ export default function ProductDetailScreen() {
             </View>
           </View>
         </KeyboardAvoidingView>
-      </Modal>
+      </AppModal>
 
       {/* Archive Product Confirmation Modal */}
-      <Modal
+      <AppModal
         visible={showArchiveModal}
         transparent
         animationType="fade"
@@ -688,13 +696,13 @@ export default function ProductDetailScreen() {
                 disabled={isArchiving}
                 hitSlop={8}
               >
-                <FontAwesome name="times" size={16} color="#9CA3AF" />
+                <FontAwesome name="times" size={16} color={colors.inkMuted} />
               </Pressable>
             </View>
 
             <Text style={styles.confirmText}>
               Are you sure you want to archive{' '}
-              <Text style={{ fontWeight: '700', color: '#111827' }}>
+              <Text style={{ fontWeight: '700', color: colors.ink }}>
                 {product.name}
               </Text>
               ? It will be hidden from POS and active inventory.
@@ -720,12 +728,12 @@ export default function ProductDetailScreen() {
             </View>
           </View>
         </View>
-      </Modal>
+      </AppModal>
     </>
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#F8F9FA',
@@ -738,17 +746,17 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   card: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderRadius: 14,
     padding: 16,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.border,
   },
   cardTitle: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#111827',
+    color: colors.ink,
   },
   headerRow: {
     flexDirection: 'row',
@@ -759,7 +767,7 @@ const styles = StyleSheet.create({
   productName: {
     fontSize: 19,
     fontWeight: '700',
-    color: '#111827',
+    color: colors.ink,
     letterSpacing: -0.3,
   },
   metaRow: {
@@ -770,24 +778,24 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   categoryBadge: {
-    backgroundColor: '#f1f5f9',
+    backgroundColor: colors.surfaceSubtle,
     paddingHorizontal: 9,
     paddingVertical: 3,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: colors.border,
   },
   categoryBadgeText: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#475569',
+    color: colors.inkSecondary,
   },
   barcodeBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f8fafc',
+    backgroundColor: colors.bg,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: colors.border,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 8,
@@ -795,7 +803,7 @@ const styles = StyleSheet.create({
   barcodeBadgeText: {
     fontSize: 11,
     fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
-    color: '#475569',
+    color: colors.inkSecondary,
     fontWeight: '600',
   },
   priceStockRow: {
@@ -804,32 +812,32 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: '#f1f5f9',
+    borderTopColor: colors.divider,
   },
   labelMuted: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#94a3b8',
+    color: colors.inkMuted,
     textTransform: 'uppercase',
   },
   priceLarge: {
     fontSize: 22,
     fontWeight: '700',
-    color: '#111827',
+    color: colors.ink,
     marginTop: 2,
     letterSpacing: -0.3,
   },
   stockLarge: {
     fontSize: 22,
     fontWeight: '700',
-    color: '#111827',
+    color: colors.ink,
     marginTop: 2,
     letterSpacing: -0.3,
   },
   unitSmall: {
     fontSize: 12,
     fontWeight: '500',
-    color: '#6B7280',
+    color: colors.inkMuted,
   },
   actionsRow: {
     flexDirection: 'row',
@@ -841,7 +849,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#059669',
+    backgroundColor: colors.primary,
     borderRadius: 10,
     paddingVertical: 12,
   },
@@ -855,14 +863,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.border,
     borderRadius: 10,
     paddingVertical: 12,
   },
   adjustActionText: {
-    color: '#111827',
+    color: colors.ink,
     fontWeight: '600',
     fontSize: 14,
   },
@@ -874,7 +882,7 @@ const styles = StyleSheet.create({
   editToggleBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f1f5f9',
+    backgroundColor: colors.surfaceSubtle,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 8,
@@ -882,7 +890,7 @@ const styles = StyleSheet.create({
   editToggleText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#334155',
+    color: colors.inkSecondary,
   },
   infoTable: {
     marginTop: 6,
@@ -892,16 +900,16 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
+    borderBottomColor: colors.divider,
   },
   infoLabel: {
     fontSize: 13,
-    color: '#64748b',
+    color: colors.inkMuted,
   },
   infoValue: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#0f172a',
+    color: colors.ink,
   },
   editForm: {
     marginTop: 10,
@@ -912,27 +920,27 @@ const styles = StyleSheet.create({
   inputLabel: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#475569',
+    color: colors.inkSecondary,
     marginBottom: 5,
     textTransform: 'uppercase',
   },
   input: {
-    backgroundColor: '#f8fafc',
+    backgroundColor: colors.bg,
     borderWidth: 1.5,
-    borderColor: '#cbd5e1',
+    borderColor: colors.borderStrong,
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 8,
     fontSize: 14,
-    color: '#0f172a',
+    color: colors.ink,
   },
   monoInput: {
     fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
   },
   sellingInput: {
     borderColor: '#10b981',
-    backgroundColor: '#ecfdf5',
-    color: '#065f46',
+    backgroundColor: colors.successSoft,
+    color: colors.success,
     fontWeight: '700',
   },
   columns: {
@@ -944,21 +952,21 @@ const styles = StyleSheet.create({
   },
   cancelButton: {
     flex: 1,
-    backgroundColor: '#e2e8f0',
+    backgroundColor: colors.border,
     borderRadius: 12,
     paddingVertical: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
   cancelButtonText: {
-    color: '#334155',
+    color: colors.inkSecondary,
     fontWeight: '700',
     fontSize: 13,
   },
   saveButton: {
     flex: 1,
     flexDirection: 'row',
-    backgroundColor: '#059669',
+    backgroundColor: colors.primary,
     borderRadius: 12,
     paddingVertical: 12,
     alignItems: 'center',
@@ -971,19 +979,19 @@ const styles = StyleSheet.create({
   },
   emptyHistory: {
     fontSize: 12,
-    color: '#94a3b8',
+    color: colors.inkMuted,
     fontStyle: 'italic',
     paddingVertical: 6,
   },
   movementItem: {
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
+    borderBottomColor: colors.divider,
   },
   movementType: {
     fontSize: 13,
     fontWeight: '800',
-    color: '#1e293b',
+    color: colors.ink,
     textTransform: 'capitalize',
   },
   movementQuantity: {
@@ -992,7 +1000,7 @@ const styles = StyleSheet.create({
   },
   movementReason: {
     fontSize: 12,
-    color: '#475569',
+    color: colors.inkSecondary,
     marginTop: 3,
   },
   movementFooter: {
@@ -1006,11 +1014,11 @@ const styles = StyleSheet.create({
   },
   stockTrack: {
     fontSize: 11,
-    color: '#94a3b8',
+    color: colors.inkMuted,
   },
   timestamp: {
     fontSize: 10,
-    color: '#94a3b8',
+    color: colors.inkMuted,
   },
   archiveButton: {
     flexDirection: 'row',
@@ -1021,19 +1029,19 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   archiveButtonText: {
-    color: '#DC2626',
+    color: colors.danger,
     fontWeight: '600',
     fontSize: 13,
   },
   confirmOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(17, 24, 39, 0.42)',
+    backgroundColor: colors.overlay,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
   },
   confirmCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderRadius: 16,
     padding: 20,
     width: '100%',
@@ -1048,12 +1056,12 @@ const styles = StyleSheet.create({
   confirmTitle: {
     fontSize: 17,
     fontWeight: '700',
-    color: '#111827',
+    color: colors.ink,
   },
   confirmText: {
     fontSize: 14,
     lineHeight: 20,
-    color: '#6B7280',
+    color: colors.inkMuted,
     marginBottom: 20,
   },
   centered: {
@@ -1066,14 +1074,14 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: 10,
     fontSize: 13,
-    color: '#64748b',
+    color: colors.inkMuted,
     fontWeight: '500',
   },
   notFoundCircle: {
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: '#fff1f2',
+    backgroundColor: colors.dangerSoft,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 12,
@@ -1081,17 +1089,17 @@ const styles = StyleSheet.create({
   notFoundTitle: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#e11d48',
+    color: colors.danger,
     marginBottom: 4,
   },
   notFoundSubtitle: {
     fontSize: 12,
-    color: '#64748b',
+    color: colors.inkMuted,
     textAlign: 'center',
     marginBottom: 18,
   },
   backButton: {
-    backgroundColor: '#059669',
+    backgroundColor: colors.primary,
     paddingHorizontal: 20,
     paddingVertical: 11,
     borderRadius: 12,
@@ -1104,10 +1112,10 @@ const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: 'rgba(15, 23, 42, 0.5)',
+    backgroundColor: colors.overlay,
   },
   modalCard: {
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.surface,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     padding: 20,
@@ -1116,11 +1124,11 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 18,
     fontWeight: '900',
-    color: '#0f172a',
+    color: colors.ink,
   },
   modalSubtitle: {
     fontSize: 12,
-    color: '#64748b',
+    color: colors.inkMuted,
     marginTop: 2,
     marginBottom: 14,
   },
@@ -1130,21 +1138,21 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   typePill: {
-    backgroundColor: '#f1f5f9',
+    backgroundColor: colors.surfaceSubtle,
     borderWidth: 1,
-    borderColor: '#cbd5e1',
+    borderColor: colors.borderStrong,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 10,
   },
   typePillSelected: {
-    backgroundColor: '#059669',
-    borderColor: '#059669',
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
   typePillText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#475569',
+    color: colors.inkSecondary,
     textTransform: 'capitalize',
   },
   typePillTextSelected: {
@@ -1162,7 +1170,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#059669',
+    backgroundColor: colors.primary,
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 10,
@@ -1176,21 +1184,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#ecfdf5',
+    backgroundColor: colors.successSoft,
     borderWidth: 1,
-    borderColor: '#a7f3d0',
+    borderColor: colors.activeBorder,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 10,
     marginTop: 6,
   },
   scannedNoticeText: {
-    color: '#065f46',
+    color: colors.success,
     fontSize: 12,
     fontWeight: '700',
   },
   clearBarcodeText: {
-    color: '#059669',
+    color: colors.primary,
     fontSize: 11,
     fontWeight: '700',
     textDecorationLine: 'underline',

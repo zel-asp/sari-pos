@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,8 +9,10 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import { AppModal } from '@/components/ui/app-modal';
 import { FontAwesome, FontAwesome5 } from '@expo/vector-icons';
 import { AppButton } from '@/components/ui/app-button';
+import { useAppSettings } from '@/components/settings/app-settings-provider';
 import { DS } from '@/constants/design-system';
 
 export interface FilterChipOption<T extends string> {
@@ -59,6 +60,7 @@ export function FilterChips<T extends string>({
   leading,
   trailing,
 }: FilterChipsProps<T>) {
+  const { colors } = useAppSettings();
   const [moreOpen, setMoreOpen] = useState(false);
 
   const visibleOptions = useMemo(() => options.slice(0, maxVisible), [options, maxVisible]);
@@ -102,15 +104,19 @@ export function FilterChips<T extends string>({
               onPress={() => onChange(opt.value)}
               style={({ pressed }) => [
                 styles.chip,
-                active && styles.chipActive,
+                {
+                  backgroundColor: active ? colors.primary : colors.surfaceSubtle,
+                  borderColor: active ? colors.primary : colors.border,
+                },
                 pressed && styles.chipPressed,
               ]}
             >
-              {opt.dotColor && !active ? (
-                <View style={[styles.dot, { backgroundColor: opt.dotColor }]} />
-              ) : null}
               <Text
-                style={[styles.chipText, active && styles.chipTextActive]}
+                style={[
+                  styles.chipText,
+                  { color: active ? '#FFFFFF' : colors.inkSecondary },
+                  active && styles.chipTextActive,
+                ]}
                 numberOfLines={1}
               >
                 {opt.label}
@@ -125,7 +131,12 @@ export function FilterChips<T extends string>({
             style={({ pressed }) => [
               styles.chip,
               styles.moreChip,
-              activeExtraCount > 0 && styles.chipActive,
+              {
+                backgroundColor:
+                  activeExtraCount > 0 ? colors.activeSurface : colors.surfaceSubtle,
+                borderColor:
+                  activeExtraCount > 0 ? colors.activeBorder : colors.border,
+              },
               pressed && styles.chipPressed,
             ]}
             accessibilityLabel={modalTitle}
@@ -133,12 +144,15 @@ export function FilterChips<T extends string>({
             <FontAwesome5
               name="sliders-h"
               size={11}
-              color={activeExtraCount > 0 ? DS.colors.ink : DS.colors.inkSecondary}
+              color={activeExtraCount > 0 ? colors.primary : colors.inkSecondary}
               style={{ marginRight: 6 }}
             />
             <Text
               style={[
                 styles.chipText,
+                {
+                  color: activeExtraCount > 0 ? colors.primary : colors.inkSecondary,
+                },
                 activeExtraCount > 0 && styles.chipTextActive,
               ]}
               numberOfLines={1}
@@ -146,7 +160,12 @@ export function FilterChips<T extends string>({
               {moreLabel}
             </Text>
             {activeExtraCount > 0 ? (
-              <View style={styles.countBadge}>
+              <View
+                style={[
+                  styles.countBadge,
+                  { backgroundColor: colors.primary },
+                ]}
+              >
                 <Text style={styles.countBadgeText}>{activeExtraCount}</Text>
               </View>
             ) : null}
@@ -158,33 +177,40 @@ export function FilterChips<T extends string>({
         {loading ? (
           <ActivityIndicator
             size="small"
-            color={DS.colors.inkSecondary}
+            color={colors.primary}
             style={styles.spinner}
           />
         ) : null}
       </ScrollView>
 
       {showMoreButton ? (
-        <Modal
+        <AppModal
           visible={moreOpen}
           transparent
           animationType="fade"
           onRequestClose={() => setMoreOpen(false)}
         >
-          <View style={styles.modalOverlay}>
+          <View style={[styles.modalOverlay, { backgroundColor: colors.overlay }]}>
             <Pressable style={StyleSheet.absoluteFill} onPress={() => setMoreOpen(false)} />
-            <View style={styles.modalCard}>
+            <View
+              style={[
+                styles.modalCard,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
               <View style={styles.modalHeader}>
-                <Text style={styles.modalTitle}>{modalTitle}</Text>
+                <Text style={[styles.modalTitle, { color: colors.ink }]}>
+                  {modalTitle}
+                </Text>
                 <Pressable onPress={() => setMoreOpen(false)} hitSlop={8}>
-                  <FontAwesome name="times" size={16} color={DS.colors.inkMuted} />
+                  <FontAwesome name="times" size={16} color={colors.inkMuted} />
                 </Pressable>
               </View>
 
               <ScrollView style={styles.modalBody} showsVerticalScrollIndicator={false}>
                 {hasPrimaryOverflow ? (
                   <View style={styles.modalSection}>
-                    <Text style={styles.sectionTitle}>
+                    <Text style={[styles.sectionTitle, { color: colors.inkMuted }]}>
                       {primarySectionTitle || modalTitle}
                     </Text>
                     <View style={styles.modalChipsWrap}>
@@ -201,19 +227,20 @@ export function FilterChips<T extends string>({
                             }}
                             style={({ pressed }) => [
                               styles.modalChip,
-                              active && styles.modalChipActive,
+                              {
+                                backgroundColor: active
+                                  ? colors.primary
+                                  : colors.surfaceSubtle,
+                                borderColor: active ? colors.primary : colors.border,
+                              },
                               pressed && styles.chipPressed,
                             ]}
                           >
-                            {opt.dotColor ? (
-                              <View
-                                style={[styles.dot, { backgroundColor: opt.dotColor }]}
-                              />
-                            ) : null}
                             <Text
                               style={[
                                 styles.modalChipText,
-                                active && styles.modalChipTextActive,
+                                { color: active ? '#FFFFFF' : colors.inkSecondary },
+                                active && styles.chipTextActive,
                               ]}
                               numberOfLines={1}
                             >
@@ -223,7 +250,7 @@ export function FilterChips<T extends string>({
                               <FontAwesome5
                                 name="check"
                                 size={10}
-                                color={DS.colors.ink}
+                                color="#FFFFFF"
                                 style={{ marginLeft: 5 }}
                               />
                             ) : null}
@@ -236,7 +263,9 @@ export function FilterChips<T extends string>({
 
                 {extraSections?.map((section) => (
                   <View key={section.title} style={styles.modalSection}>
-                    <Text style={styles.sectionTitle}>{section.title}</Text>
+                    <Text style={[styles.sectionTitle, { color: colors.inkMuted }]}>
+                      {section.title}
+                    </Text>
                     <View style={styles.modalChipsWrap}>
                       {section.options.map((opt) => {
                         const active = opt.value === section.value;
@@ -246,19 +275,20 @@ export function FilterChips<T extends string>({
                             onPress={() => section.onChange(opt.value)}
                             style={({ pressed }) => [
                               styles.modalChip,
-                              active && styles.modalChipActive,
+                              {
+                                backgroundColor: active
+                                  ? colors.primary
+                                  : colors.surfaceSubtle,
+                                borderColor: active ? colors.primary : colors.border,
+                              },
                               pressed && styles.chipPressed,
                             ]}
                           >
-                            {opt.dotColor ? (
-                              <View
-                                style={[styles.dot, { backgroundColor: opt.dotColor }]}
-                              />
-                            ) : null}
                             <Text
                               style={[
                                 styles.modalChipText,
-                                active && styles.modalChipTextActive,
+                                { color: active ? '#FFFFFF' : colors.inkSecondary },
+                                active && styles.chipTextActive,
                               ]}
                               numberOfLines={1}
                             >
@@ -268,7 +298,7 @@ export function FilterChips<T extends string>({
                               <FontAwesome5
                                 name="check"
                                 size={10}
-                                color={DS.colors.ink}
+                                color="#FFFFFF"
                                 style={{ marginLeft: 5 }}
                               />
                             ) : null}
@@ -281,7 +311,7 @@ export function FilterChips<T extends string>({
               </ScrollView>
 
               {hasExtraSections ? (
-                <View style={styles.modalFooter}>
+                <View style={[styles.modalFooter, { borderTopColor: colors.divider }]}>
                   {onReset && activeExtraCount > 0 ? (
                     <AppButton
                       title="Reset"
@@ -305,7 +335,7 @@ export function FilterChips<T extends string>({
               ) : null}
             </View>
           </View>
-        </Modal>
+        </AppModal>
       ) : null}
     </View>
   );
@@ -324,22 +354,16 @@ const styles = StyleSheet.create({
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 13,
+    paddingHorizontal: 14,
     paddingVertical: 7,
     borderRadius: DS.radius.full,
-    backgroundColor: DS.colors.surfaceSubtle,
     borderWidth: 1,
-    borderColor: DS.colors.border,
-  },
-  chipActive: {
-    backgroundColor: DS.colors.activeSurface,
-    borderColor: '#9CA3AF',
   },
   chipPressed: {
-    opacity: 0.75,
+    opacity: 0.8,
   },
   moreChip: {
-    paddingHorizontal: 12,
+    paddingHorizontal: 13,
   },
   countBadge: {
     marginLeft: 6,
@@ -347,38 +371,26 @@ const styles = StyleSheet.create({
     height: 18,
     borderRadius: 9,
     paddingHorizontal: 5,
-    backgroundColor: DS.colors.surface,
-    borderWidth: 1,
-    borderColor: '#9CA3AF',
     alignItems: 'center',
     justifyContent: 'center',
   },
   countBadgeText: {
     fontSize: 10,
     fontWeight: '700',
-    color: DS.colors.ink,
-  },
-  dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    marginRight: 6,
+    color: '#FFFFFF',
   },
   chipText: {
     fontSize: 12,
-    fontWeight: '500',
-    color: DS.colors.inkSecondary,
+    fontWeight: '600',
   },
   chipTextActive: {
-    color: DS.colors.ink,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   spinner: {
     marginLeft: 2,
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(17, 24, 39, 0.35)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
@@ -387,8 +399,8 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 360,
     maxHeight: '78%',
-    backgroundColor: DS.colors.surface,
-    borderRadius: 16,
+    borderRadius: 20,
+    borderWidth: 1,
     padding: 20,
     ...DS.floatingShadow,
   },
@@ -401,7 +413,6 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 17,
     fontWeight: '700',
-    color: DS.colors.ink,
   },
   modalBody: {
     maxHeight: 360,
@@ -410,11 +421,10 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   sectionTitle: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: DS.colors.inkMuted,
+    fontSize: 11,
+    fontWeight: '700',
     textTransform: 'uppercase',
-    letterSpacing: 0.4,
+    letterSpacing: 0.5,
     marginBottom: 8,
   },
   modalChipsWrap: {
@@ -428,22 +438,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 13,
     paddingVertical: 8,
     borderRadius: DS.radius.full,
-    backgroundColor: DS.colors.surfaceSubtle,
     borderWidth: 1,
-    borderColor: DS.colors.border,
-  },
-  modalChipActive: {
-    backgroundColor: DS.colors.activeSurface,
-    borderColor: '#9CA3AF',
   },
   modalChipText: {
     fontSize: 13,
     fontWeight: '500',
-    color: DS.colors.inkSecondary,
-  },
-  modalChipTextActive: {
-    color: DS.colors.ink,
-    fontWeight: '600',
   },
   modalFooter: {
     flexDirection: 'row',
@@ -451,6 +450,5 @@ const styles = StyleSheet.create({
     marginTop: 6,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: DS.colors.divider,
   },
 });

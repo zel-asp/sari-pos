@@ -16,7 +16,8 @@ import { FilterChips, type FilterChipOption } from '@/components/ui/filter-chips
 import { Pagination } from '@/components/ui/pagination';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useOffline } from '@/components/offline/offline-provider';
-import { DS } from '@/constants/design-system';
+import { useAppSettings } from '@/components/settings/app-settings-provider';
+import { DS, type ThemeColors } from '@/constants/design-system';
 import {
   StockMovementRepository,
   type StockMovementFilter,
@@ -44,6 +45,8 @@ const MOVEMENT_TYPE_OPTIONS: FilterChipOption<'all' | MovementType>[] = [
 
 export default function StockHistoryScreen() {
   const { syncVersion } = useOffline();
+  const { colors } = useAppSettings();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [loading, setLoading] = useState(true);
   const [filtering, setFiltering] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -190,14 +193,16 @@ export default function StockHistoryScreen() {
         }
       >
         <ScrollView
-          style={styles.container}
+          style={[styles.container, { backgroundColor: colors.bg }]}
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
+          scrollEventThrottle={16}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
               onRefresh={() => loadMovements('refresh')}
-              colors={[DS.colors.primary]}
+              colors={[colors.primary]}
+              tintColor={colors.primary}
             />
           }
         >
@@ -206,14 +211,14 @@ export default function StockHistoryScreen() {
             <View style={styles.summaryStrip}>
               <View style={styles.summaryCol}>
                 <Text style={styles.summaryLabel}>In</Text>
-                <Text style={[styles.summaryValue, { color: DS.colors.primary }]}>
+                <Text style={[styles.summaryValue, { color: colors.primary }]}>
                   +{stats.totalInUnits.toLocaleString()}
                 </Text>
               </View>
               <View style={styles.verticalDivider} />
               <View style={styles.summaryCol}>
                 <Text style={styles.summaryLabel}>Out</Text>
-                <Text style={[styles.summaryValue, { color: DS.colors.danger }]}>
+                <Text style={[styles.summaryValue, { color: colors.danger }]}>
                   −{stats.totalOutUnits.toLocaleString()}
                 </Text>
               </View>
@@ -265,7 +270,7 @@ export default function StockHistoryScreen() {
               <FontAwesome5
                 name="search"
                 size={13}
-                color={DS.colors.inkMuted}
+                color={colors.inkMuted}
                 style={{ marginRight: 8 }}
               />
               <TextInput
@@ -275,7 +280,7 @@ export default function StockHistoryScreen() {
                   setPage(1);
                 }}
                 placeholder="Search product or reason..."
-                placeholderTextColor={DS.colors.inkMuted}
+                placeholderTextColor={colors.inkMuted}
                 style={styles.searchInput}
               />
               {searchQuery.length > 0 && (
@@ -286,7 +291,7 @@ export default function StockHistoryScreen() {
                   }}
                   hitSlop={8}
                 >
-                  <FontAwesome5 name="times-circle" size={14} color={DS.colors.inkMuted} />
+                  <FontAwesome5 name="times-circle" size={14} color={colors.inkMuted} />
                 </Pressable>
               )}
             </View>
@@ -329,7 +334,7 @@ export default function StockHistoryScreen() {
               <View style={styles.listGap}>
                 {filtering && !loading ? (
                   <View style={styles.filteringBanner}>
-                    <ActivityIndicator size="small" color={DS.colors.inkSecondary} />
+                    <ActivityIndicator size="small" color={colors.inkSecondary} />
                     <Text style={styles.filteringText}>Filtering movements...</Text>
                   </View>
                 ) : null}
@@ -359,6 +364,8 @@ export default function StockHistoryScreen() {
                       item.reason &&
                       item.reason !== 'Stock recorded via system';
 
+                    const itemNumber = (page - 1) * PAGE_SIZE + idx + 1;
+
                     return (
                       <Pressable
                         key={item.id}
@@ -373,19 +380,30 @@ export default function StockHistoryScreen() {
                         style={({ pressed }) => [
                           styles.movementRow,
                           !isLast && styles.rowBorder,
-                          pressed && { backgroundColor: DS.colors.bg },
+                          pressed && { backgroundColor: colors.surfaceSubtle },
                         ]}
                       >
                         <View
                           style={[
-                            styles.dot,
+                            styles.numberBadge,
                             {
                               backgroundColor: isPositive
-                                ? DS.colors.primary
-                                : DS.colors.danger,
+                                ? colors.primarySoft
+                                : colors.dangerSoft,
                             },
                           ]}
-                        />
+                        >
+                          <Text
+                            style={[
+                              styles.numberText,
+                              {
+                                color: isPositive ? colors.primary : colors.danger,
+                              },
+                            ]}
+                          >
+                            {itemNumber}
+                          </Text>
+                        </View>
 
                         <View style={styles.rowCenter}>
                           <View style={styles.nameLine}>
@@ -415,9 +433,7 @@ export default function StockHistoryScreen() {
                           style={[
                             styles.deltaText,
                             {
-                              color: isPositive
-                                ? DS.colors.primary
-                                : DS.colors.danger,
+                              color: isPositive ? colors.primary : colors.danger,
                             },
                           ]}
                         >
@@ -443,221 +459,240 @@ export default function StockHistoryScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: DS.colors.bg,
-  },
-  content: {
-    padding: 16,
-    paddingBottom: 48,
-  },
-  inner: {
-    width: '100%',
-    maxWidth: DS.layout.maxWidth,
-    alignSelf: 'center',
-  },
-  headerBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    backgroundColor: DS.colors.surfaceSubtle,
-  },
-  headerBtnText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: DS.colors.ink,
-  },
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: colors.bg,
+    },
+    content: {
+      padding: 16,
+      paddingBottom: 48,
+    },
+    inner: {
+      width: '100%',
+      maxWidth: DS.layout.maxWidth,
+      alignSelf: 'center',
+    },
+    headerBtn: {
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: 8,
+      backgroundColor: colors.surfaceSubtle,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    headerBtnText: {
+      fontSize: 12,
+      fontWeight: '600',
+      color: colors.ink,
+    },
 
-  // Summary Strip
-  summaryStrip: {
-    ...DS.card,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 14,
-    marginBottom: 12,
-  },
-  summaryCol: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  verticalDivider: {
-    width: 1,
-    height: 28,
-    backgroundColor: DS.colors.divider,
-  },
-  summaryLabel: {
-    fontSize: 11,
-    fontWeight: '500',
-    color: DS.colors.inkMuted,
-    marginBottom: 2,
-  },
-  summaryValue: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: DS.colors.ink,
-    letterSpacing: -0.3,
-  },
+    // Summary Strip
+    summaryStrip: {
+      backgroundColor: colors.surface,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: colors.border,
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingVertical: 14,
+      marginBottom: 12,
+    },
+    summaryCol: {
+      flex: 1,
+      alignItems: 'center',
+    },
+    verticalDivider: {
+      width: 1,
+      height: 28,
+      backgroundColor: colors.divider,
+    },
+    summaryLabel: {
+      fontSize: 11,
+      fontWeight: '500',
+      color: colors.inkMuted,
+      marginBottom: 2,
+    },
+    summaryValue: {
+      fontSize: 18,
+      fontWeight: '700',
+      color: colors.ink,
+      letterSpacing: -0.3,
+    },
 
-  // Segmented Control
-  segmentedTrack: {
-    flexDirection: 'row',
-    backgroundColor: DS.colors.surfaceSubtle,
-    borderRadius: 10,
-    padding: 3,
-    marginBottom: 10,
-  },
-  segmentBtn: {
-    flex: 1,
-    paddingVertical: 7,
-    alignItems: 'center',
-    borderRadius: 8,
-  },
-  segmentBtnActive: {
-    backgroundColor: DS.colors.surface,
-    ...DS.subtleShadow,
-  },
-  segmentText: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: DS.colors.inkSecondary,
-  },
-  segmentTextActive: {
-    color: DS.colors.ink,
-    fontWeight: '600',
-  },
+    // Segmented Control
+    segmentedTrack: {
+      flexDirection: 'row',
+      backgroundColor: colors.surfaceSubtle,
+      borderRadius: 10,
+      padding: 3,
+      marginBottom: 10,
+    },
+    segmentBtn: {
+      flex: 1,
+      paddingVertical: 7,
+      alignItems: 'center',
+      borderRadius: 8,
+    },
+    segmentBtnActive: {
+      backgroundColor: colors.surface,
+      ...DS.subtleShadow,
+    },
+    segmentText: {
+      fontSize: 13,
+      fontWeight: '500',
+      color: colors.inkSecondary,
+    },
+    segmentTextActive: {
+      color: colors.ink,
+      fontWeight: '700',
+    },
 
-  // Search
-  searchBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: DS.colors.surface,
-    borderWidth: 1,
-    borderColor: DS.colors.border,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    height: 40,
-    marginBottom: 10,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 14,
-    color: DS.colors.ink,
-    paddingVertical: 0,
-  },
+    // Search
+    searchBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 12,
+      paddingHorizontal: 12,
+      height: 40,
+      marginBottom: 10,
+    },
+    searchInput: {
+      flex: 1,
+      fontSize: 14,
+      color: colors.ink,
+      paddingVertical: 0,
+    },
 
-  // Filter Chips
-  filtersBlock: {
-    gap: 8,
-    marginBottom: 14,
-  },
-  filteringBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 6,
-  },
-  filteringText: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: DS.colors.inkSecondary,
-  },
+    // Filter Chips
+    filtersBlock: {
+      gap: 8,
+      marginBottom: 14,
+    },
+    filteringBanner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+      paddingVertical: 6,
+    },
+    filteringText: {
+      fontSize: 12,
+      fontWeight: '500',
+      color: colors.inkSecondary,
+    },
 
-  // List
-  listGap: {
-    gap: 8,
-  },
-  listCard: {
-    ...DS.card,
-    overflow: 'hidden',
-  },
-  movementRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-  },
-  rowBorder: {
-    borderBottomWidth: 1,
-    borderBottomColor: DS.colors.divider,
-  },
-  dot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    marginRight: 12,
-    flexShrink: 0,
-  },
-  rowCenter: {
-    flex: 1,
-    marginRight: 12,
-  },
-  nameLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 2,
-  },
-  productName: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: DS.colors.ink,
-    flexShrink: 1,
-  },
-  typeTag: {
-    backgroundColor: DS.colors.surfaceSubtle,
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: 5,
-  },
-  typeTagText: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: DS.colors.inkSecondary,
-  },
-  metaLine: {
-    fontSize: 12,
-    color: DS.colors.inkMuted,
-  },
-  reasonLine: {
-    fontSize: 11,
-    color: DS.colors.inkSecondary,
-    marginTop: 2,
-  },
-  deltaText: {
-    fontSize: 13,
-    fontWeight: '700',
-    flexShrink: 0,
-  },
+    // List
+    listGap: {
+      gap: 8,
+    },
+    listCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: colors.border,
+      overflow: 'hidden',
+    },
+    movementRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingVertical: 12,
+      paddingHorizontal: 14,
+    },
+    rowBorder: {
+      borderBottomWidth: 1,
+      borderBottomColor: colors.divider,
+    },
+    numberBadge: {
+      minWidth: 26,
+      height: 26,
+      borderRadius: 8,
+      paddingHorizontal: 6,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginRight: 11,
+      flexShrink: 0,
+    },
+    numberText: {
+      fontSize: 12,
+      fontWeight: '700',
+    },
+    rowCenter: {
+      flex: 1,
+      marginRight: 12,
+    },
+    nameLine: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      marginBottom: 2,
+    },
+    productName: {
+      fontSize: 14,
+      fontWeight: '600',
+      color: colors.ink,
+      flexShrink: 1,
+    },
+    typeTag: {
+      backgroundColor: colors.surfaceSubtle,
+      paddingHorizontal: 6,
+      paddingVertical: 1,
+      borderRadius: 5,
+    },
+    typeTagText: {
+      fontSize: 10,
+      fontWeight: '600',
+      color: colors.inkSecondary,
+    },
+    metaLine: {
+      fontSize: 12,
+      color: colors.inkMuted,
+    },
+    reasonLine: {
+      fontSize: 11,
+      color: colors.inkSecondary,
+      marginTop: 2,
+    },
+    deltaText: {
+      fontSize: 13,
+      fontWeight: '700',
+      flexShrink: 0,
+    },
 
-  // Empty State
-  emptyCard: {
-    ...DS.card,
-    padding: 28,
-    alignItems: 'center',
-    marginTop: 8,
-  },
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: DS.colors.ink,
-    marginBottom: 4,
-  },
-  emptySubtitle: {
-    fontSize: 13,
-    color: DS.colors.inkSecondary,
-    marginBottom: 16,
-  },
-  resetBtn: {
-    backgroundColor: DS.colors.surfaceSubtle,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 8,
-  },
-  resetBtnText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: DS.colors.ink,
-  },
-});
+    // Empty State
+    emptyCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 28,
+      alignItems: 'center',
+      marginTop: 8,
+    },
+    emptyTitle: {
+      fontSize: 16,
+      fontWeight: '600',
+      color: colors.ink,
+      marginBottom: 4,
+    },
+    emptySubtitle: {
+      fontSize: 13,
+      color: colors.inkSecondary,
+      marginBottom: 16,
+    },
+    resetBtn: {
+      backgroundColor: colors.surfaceSubtle,
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      borderRadius: 8,
+    },
+    resetBtnText: {
+      fontSize: 13,
+      fontWeight: '600',
+      color: colors.ink,
+    },
+  });

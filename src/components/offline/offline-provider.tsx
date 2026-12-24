@@ -3,22 +3,24 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
 import {
   ActivityIndicator,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { AppModal } from '@/components/ui/app-modal';
 import { FontAwesome, FontAwesome5 } from '@expo/vector-icons';
+import { useAppSettings } from '@/components/settings/app-settings-provider';
 import { AppButton } from '@/components/ui/app-button';
 import { useToast } from '@/components/ui/toast';
-import { DS } from '@/constants/design-system';
+import { DS, type ThemeColors } from '@/constants/design-system';
 import { NetworkMonitor } from '@/lib/offline/network-monitor';
 import {
   OfflineStore,
@@ -87,6 +89,8 @@ function formatShortTime(iso: string): string {
 
 export function OfflineProvider({ children }: { children: React.ReactNode }) {
   const toast = useToast();
+  const { colors } = useAppSettings();
+  const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [isOnline, setIsOnline] = useState<boolean>(NetworkMonitor.isOnline());
   const [pendingActions, setPendingActions] = useState<OfflineAction[]>([]);
@@ -269,7 +273,7 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
       {children}
 
       {/* Online Sync Modal */}
-      <Modal
+      <AppModal
         visible={syncModalVisible}
         transparent
         animationType="fade"
@@ -282,7 +286,7 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
             <View style={styles.modalHeader}>
               <View style={styles.headerLeft}>
                 <View style={styles.iconCircle}>
-                  <FontAwesome5 name="cloud-upload-alt" size={16} color={DS.colors.primary} />
+                  <FontAwesome5 name="cloud-upload-alt" size={16} color={colors.primary} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.modalTitle}>Sync Local Data</Text>
@@ -298,13 +302,13 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
                 disabled={isSyncing}
                 hitSlop={8}
               >
-                <FontAwesome name="times" size={16} color={DS.colors.inkMuted} />
+                <FontAwesome name="times" size={16} color={colors.inkMuted} />
               </Pressable>
             </View>
 
             {isSyncing && syncProgress && (
               <View style={styles.progressBox}>
-                <ActivityIndicator size="small" color={DS.colors.primary} />
+                <ActivityIndicator size="small" color={colors.primary} />
                 <Text style={styles.progressText}>
                   Syncing {syncProgress.current} of {syncProgress.total}: {syncProgress.label}
                 </Text>
@@ -324,7 +328,7 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
                     <FontAwesome5
                       name={getActionIcon(action.type)}
                       size={12}
-                      color={action.lastError ? DS.colors.danger : DS.colors.inkSecondary}
+                      color={action.lastError ? colors.danger : colors.inkSecondary}
                     />
                   </View>
 
@@ -356,7 +360,7 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
                       hitSlop={6}
                       accessibilityLabel="Discard failed action"
                     >
-                      <FontAwesome5 name="trash-alt" size={12} color={DS.colors.danger} />
+                      <FontAwesome5 name="trash-alt" size={12} color={colors.danger} />
                     </Pressable>
                   )}
                 </View>
@@ -382,137 +386,140 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
             </View>
           </View>
         </View>
-      </Modal>
+      </AppModal>
     </OfflineContext.Provider>
   );
 }
 
-const styles = StyleSheet.create({
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(17, 24, 39, 0.42)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  modalCard: {
-    backgroundColor: DS.colors.surface,
-    borderRadius: 16,
-    padding: 20,
-    width: '100%',
-    maxWidth: 400,
-    maxHeight: '82%',
-    ...DS.floatingShadow,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    marginBottom: 14,
-  },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    flex: 1,
-    marginRight: 8,
-  },
-  iconCircle: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
-    backgroundColor: DS.colors.primarySoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  modalTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: DS.colors.ink,
-  },
-  modalSub: {
-    fontSize: 12,
-    color: DS.colors.inkSecondary,
-    marginTop: 1,
-  },
-  progressBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: DS.colors.primarySoft,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    marginBottom: 12,
-  },
-  progressText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: DS.colors.primaryDark,
-    flex: 1,
-  },
-  listScroll: {
-    maxHeight: 260,
-    backgroundColor: DS.colors.bg,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    marginBottom: 16,
-  },
-  actionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 11,
-    gap: 10,
-  },
-  rowBorder: {
-    borderBottomWidth: 1,
-    borderBottomColor: DS.colors.border,
-  },
-  actionIconBox: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
-    backgroundColor: DS.colors.surface,
-    borderWidth: 1,
-    borderColor: DS.colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  actionInfo: {
-    flex: 1,
-  },
-  actionTopLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  actionLabel: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: DS.colors.ink,
-    flex: 1,
-  },
-  actionTime: {
-    fontSize: 11,
-    color: DS.colors.inkMuted,
-  },
-  actionDetail: {
-    fontSize: 12,
-    color: DS.colors.inkSecondary,
-    marginTop: 1,
-  },
-  actionError: {
-    fontSize: 11,
-    color: DS.colors.danger,
-    marginTop: 2,
-    fontWeight: '500',
-  },
-  discardBtn: {
-    padding: 6,
-  },
-  modalActions: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    modalOverlay: {
+      flex: 1,
+      backgroundColor: colors.overlay,
+      justifyContent: 'center',
+      alignItems: 'center',
+      padding: 20,
+    },
+    modalCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 20,
+      width: '100%',
+      maxWidth: 400,
+      maxHeight: '82%',
+      ...DS.floatingShadow,
+    },
+    modalHeader: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      justifyContent: 'space-between',
+      marginBottom: 14,
+    },
+    headerLeft: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      flex: 1,
+      marginRight: 8,
+    },
+    iconCircle: {
+      width: 38,
+      height: 38,
+      borderRadius: 10,
+      backgroundColor: colors.primarySoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    modalTitle: {
+      fontSize: 16,
+      fontWeight: '700',
+      color: colors.ink,
+    },
+    modalSub: {
+      fontSize: 12,
+      color: colors.inkSecondary,
+      marginTop: 1,
+    },
+    progressBox: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      backgroundColor: colors.primarySoft,
+      borderRadius: 10,
+      paddingHorizontal: 12,
+      paddingVertical: 9,
+      marginBottom: 12,
+    },
+    progressText: {
+      fontSize: 12,
+      fontWeight: '600',
+      color: colors.primaryDark,
+      flex: 1,
+    },
+    listScroll: {
+      maxHeight: 260,
+      backgroundColor: colors.bg,
+      borderRadius: 12,
+      paddingHorizontal: 12,
+      marginBottom: 16,
+    },
+    actionRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingVertical: 11,
+      gap: 10,
+    },
+    rowBorder: {
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    actionIconBox: {
+      width: 28,
+      height: 28,
+      borderRadius: 8,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    actionInfo: {
+      flex: 1,
+    },
+    actionTopLine: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 8,
+    },
+    actionLabel: {
+      fontSize: 13,
+      fontWeight: '600',
+      color: colors.ink,
+      flex: 1,
+    },
+    actionTime: {
+      fontSize: 11,
+      color: colors.inkMuted,
+    },
+    actionDetail: {
+      fontSize: 12,
+      color: colors.inkSecondary,
+      marginTop: 1,
+    },
+    actionError: {
+      fontSize: 11,
+      color: colors.danger,
+      marginTop: 2,
+      fontWeight: '500',
+    },
+    discardBtn: {
+      padding: 6,
+    },
+    modalActions: {
+      flexDirection: 'row',
+      gap: 10,
+    },
+  });
